@@ -63,3 +63,19 @@ def test_empty_gain_stages_are_excluded(tmp_path):
     gains_points = _load_points(path)
 
     assert list(gains_points) == ["3"]
+
+
+def test_app_fit_report_runs_on_saved_profile(tmp_path, capsys):
+    from analyze_detector import _print_app_fit_report
+
+    from polarisation_ui.core.detector_analysis import analyse_profile
+
+    profile = PowerCalibrationProfile(name="Det-D", adc_saturation_threshold_V=2.35)
+    for voltage_v in (0.1, 0.2, 0.3, 0.4, 0.5, 0.6):
+        profile.gain_cal(1).add_point(voltage_v, KNOWN_SLOPE * voltage_v)
+
+    _print_app_fit_report(analyse_profile(profile), {1: (0.0, 1.0)}, "-")
+
+    out = capsys.readouterr().out
+    assert "Application fit" in out
+    assert "Configured auto-switch windows" in out
