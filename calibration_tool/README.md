@@ -121,7 +121,7 @@ quintile), curvature, forward-vs-return-pass difference, noise-equivalent power,
 usable power window per gain (ADC saturation threshold and calibrated range),
 sensitivity ratios, a check for stale stored conversion factors, and a comparison with
 the configured auto-switch windows (`pdtia.gain_auto_switch_power_W`, override with
-`--config`).
+`--app-config`).
 
 By default it also renders a 6-panel figure (linear- and log-scale linearity, fit
 residuals, and bar charts for dynamic range, R², and slope per gain stage).
@@ -139,7 +139,7 @@ cd calibration_tool
 python analyze_detector.py Det_A.json                     # report + interactive plot
 python analyze_detector.py Det_A.json --no-plot            # report only
 python analyze_detector.py Det_A.json --save-plot Det_A_analysis.png
-python analyze_detector.py Det_A.json --config ../polarisation_ui/config.json
+python analyze_detector.py Det_A.json --app-config ../polarisation_ui/config.json
 ```
 
 ## File Structure

@@ -16,7 +16,7 @@ Usage:
     python analyze_detector.py Det_A.json
     python analyze_detector.py Det_A.json --no-plot
     python analyze_detector.py Det_A.json --save-plot Det_A_analysis.png
-    python analyze_detector.py Det_A.json --config path/to/config.json
+    python analyze_detector.py Det_A.json --app-config path/to/config.json
 """
 
 from __future__ import annotations
@@ -450,10 +450,14 @@ def main() -> None:
         help="Save plot to file instead of showing it",
     )
     parser.add_argument(
+        "--app-config",
         "--config",
+        dest="config",
         type=Path,
-        default=DEFAULT_CONFIG,
-        help="config.json holding pdtia.gain_auto_switch_power_W (default: the app's)",
+        default=None,
+        metavar="APP_CONFIG_JSON",
+        help="the APP's config.json holding pdtia.gain_auto_switch_power_W, not the "
+        "calibration profile (default: polarisation_ui/config.json)",
     )
     args = parser.parse_args()
 
@@ -483,8 +487,12 @@ def main() -> None:
     }
     analysis = analyse_profile(profile, stored_factors=stored)
     limits: dict[int, tuple[float, float]] = {}
-    if args.config.exists():
-        with args.config.open(encoding="utf-8") as fh:
+    config_path = args.config or DEFAULT_CONFIG
+    if args.config is not None and not config_path.exists():
+        print(f"Error: config file not found: {config_path}", file=sys.stderr)
+        sys.exit(1)
+    if config_path.exists():
+        with config_path.open(encoding="utf-8") as fh:
             limits = load_gain_power_limits(json.load(fh))
     _print_app_fit_report(analysis, limits, "-" * 72)
     _print_metadata(raw, "-" * 72)
