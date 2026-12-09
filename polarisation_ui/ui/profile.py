@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QStackedWidget, QTabWidget, QWidget
 
 from polarisation_ui.infrastructure.logging import Debug
 from polarisation_ui.ui.widgets.tab_registry import TabRegistry
@@ -60,6 +60,16 @@ def _keep_rows_left_aligned(root: QObject, hidden: QWidget) -> None:
             layout.addStretch(1)
 
 
+def _hide_tab_page(page: QWidget) -> bool:
+    """Hide the tab of ``page`` if it is a page of a ``QTabWidget``."""
+    stack = page.parentWidget()
+    tabs = stack.parentWidget() if isinstance(stack, QStackedWidget) else None
+    if not isinstance(tabs, QTabWidget):
+        return False
+    tabs.setTabVisible(tabs.indexOf(page), False)
+    return True
+
+
 def apply_profile(window: MainWindow) -> list[str]:
     """Hide the widgets of the active profile.
 
@@ -80,6 +90,8 @@ def apply_profile(window: MainWindow) -> list[str]:
             continue
         for name in names:
             target = root.findChild(QObject, name)
+            if isinstance(target, QWidget) and _hide_tab_page(target):
+                continue
             if isinstance(target, (QWidget, QAction)):
                 target.setVisible(False)
                 if isinstance(target, QWidget):

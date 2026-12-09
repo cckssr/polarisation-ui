@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QScrollArea
+from PySide6.QtWidgets import QDockWidget, QScrollArea
 
 
 def lock_vertical_scroll(scroll: QScrollArea) -> int:
@@ -22,3 +22,8 @@ def lock_vertical_scroll(scroll: QScrollArea) -> int:
     )
     scroll.setMinimumWidth(width)
     return width
+
+
+def fit_dock_width(dock: QDockWidget, scroll: QScrollArea) -> None:
+    """Set ``dock``'s minimum width so the content of its ``scroll`` area is never clipped."""
+    dock.setMinimumWidth(lock_vertical_scroll(scroll) + 2)

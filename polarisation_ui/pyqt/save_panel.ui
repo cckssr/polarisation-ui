@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>339</width>
-    <height>259</height>
+    <width>325</width>
+    <height>248</height>
    </rect>
   </property>
   <property name="title">
@@ -255,6 +255,9 @@
      </property>
      <property name="textFormat">
       <enum>Qt::TextFormat::RichText</enum>
+     </property>
+     <property name="alignment">
+      <set>Qt::AlignmentFlag::AlignCenter</set>
      </property>
      <property name="openExternalLinks">
       <bool>true</bool>

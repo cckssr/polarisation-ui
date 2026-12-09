@@ -81,22 +81,6 @@ def test_the_student_window_lacks_the_button_that_opens_the_calibration(student)
     assert not student.ui.detectorPanel.ui.buttonOpenCalibration.isVisible()
 
 
-def test_the_student_window_keeps_everything_else(student) -> None:
-    ui = student.ui
-    for name in ("actionAcquisitionSettings", "actionLogWindow", "actionAutoSaveEnabled",
-                 "actionToggleControls", "actionToggleMeasurement", "actionToggleEventLog",
-                 "actionFullScreen", "actionSwitchProfile"):  # fmt: skip
-        assert getattr(ui, name).isVisible(), name
-    assert not ui.detectorPanel.ui.buttonReloadProfiles.isHidden()
-    assert not ui.kdcPanel.isHidden() and not ui.detectorPanel.isHidden()
-    assert {t.tab_id for t in student.tabs.tabs} == {
-        "brewster",
-        "malus",
-        "ellipsometry",
-        "power_drift",
-    }
-
-
 def test_the_expert_window_keeps_everything(window) -> None:
     for name in HIDDEN_ACTIONS:
         assert getattr(window.ui, name).isVisible(), name

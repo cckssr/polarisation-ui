@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QWidget
 
 from polarisation_ui.core.detector import DETECTOR_PDTIA, DETECTOR_PM400
@@ -37,7 +37,7 @@ from polarisation_ui.ui.controllers.status import (
 from polarisation_ui.ui.i18n import apply_strings
 from polarisation_ui.ui.profile import apply_profile, next_profile
 from polarisation_ui.ui.widgets.tab_host import TabHost
-from polarisation_ui.ui.widgets.vscroll import lock_vertical_scroll
+from polarisation_ui.ui.widgets.vscroll import fit_dock_width
 from polarisation_ui.ui.windows.auxiliary_windows import AuxiliaryWindows
 
 WINDOW_MODES = ("maximized", "fullscreen", "normal")
@@ -119,10 +119,13 @@ class MainWindow(QMainWindow):
         self.tabs.build()
         self._connect_tabs()
         self._publish_initial_state()
-        apply_profile(self)
-        self._connect_profile_switch()
         if persist:
             self._restore_layout()
+        apply_profile(
+            self
+        )  # after the restore: the profile's hidden widgets win over a saved layout
+        self._connect_profile_switch()
+        if persist:
             # Defer until the event loop runs so the window is shown before any modal dialog
             # appears — otherwise the port combo ends up in a broken state on macOS.
             QTimer.singleShot(0, self.prompts.run_startup_checks)
@@ -136,21 +139,20 @@ class MainWindow(QMainWindow):
     def _setup_docks(self) -> None:
         """Side docks never scroll horizontally; each has a toggle action wired both ways."""
         ui = self.ui
-        for dock, scroll, action in (
-            (ui.dockControls, ui.scrollControls, ui.actionToggleControls),
-            (ui.dockMeasurement, ui.scrollMeasurement, ui.actionToggleMeasurement),
-            (ui.dockEventLog, None, ui.actionToggleEventLog),
+        for dock, action in (
+            (ui.dockControls, ui.actionToggleControls),
+            (ui.dockMeasurement, ui.actionToggleMeasurement),
+            (ui.dockEventLog, ui.actionToggleEventLog),
         ):
-            if scroll is not None:
-                dock.setMinimumWidth(lock_vertical_scroll(scroll) + 2)
             action.toggled.connect(dock.setVisible)
             dock.visibilityChanged.connect(action.setChecked)
-        self.resizeDocks(
-            [ui.dockControls, ui.dockMeasurement],
-            [max(370, ui.dockControls.minimumWidth()), max(300, ui.dockMeasurement.minimumWidth())],
-            Qt.Orientation.Horizontal,
-        )
+        self.resizeDocks([ui.dockControls, ui.dockMeasurement], [1, 300], Qt.Orientation.Horizontal)
         self.resizeDocks([ui.dockEventLog], [120], Qt.Orientation.Vertical)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802, D102
+        super().showEvent(event)  # widgets measure wider once polished: refit the dock minimums
+        fit_dock_width(self.ui.dockControls, self.ui.scrollControls)
+        fit_dock_width(self.ui.dockMeasurement, self.ui.scrollMeasurement)
 
     def _layout_key(self, name: str) -> str:
         """Each profile keeps its own layout; the default profile uses the plain keys."""
@@ -209,7 +211,7 @@ class MainWindow(QMainWindow):
             self.showNormal()
         self.ui.actionFullScreen.setChecked(self.isFullScreen())
 
-    def changeEvent(self, event: QEvent) -> None:  # noqa: N802
+    def changeEvent(self, event: QEvent) -> None:  # noqa: N802, D102
         """Keep the full-screen action in sync when the OS changes the window state."""
         super().changeEvent(event)
         if event.type() == QEvent.Type.WindowStateChange:
@@ -587,7 +589,7 @@ class MainWindow(QMainWindow):
 
     # ==================== Window lifecycle ====================
 
-    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802, D102
         """Save the layout, stop measurement and polling, close all devices."""
         Debug.info("Closing application...")
         if self._persist:

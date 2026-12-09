@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QSpacerItem,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -64,16 +65,18 @@ class Ui_DetectorPanel(object):
     def setupUi(self, DetectorPanel):
         if not DetectorPanel.objectName():
             DetectorPanel.setObjectName("DetectorPanel")
+        DetectorPanel.resize(431, 336)
         self.verticalLayout = QVBoxLayout(DetectorPanel)
         self.verticalLayout.setObjectName("verticalLayout")
+        self.verticalLayout.setContentsMargins(10, 10, 10, 10)
         self.tabDetector = QTabWidget(DetectorPanel)
         self.tabDetector.setObjectName("tabDetector")
         self.tabPdtia = QWidget()
         self.tabPdtia.setObjectName("tabPdtia")
         self.gridPdtia = QGridLayout(self.tabPdtia)
+        self.gridPdtia.setSpacing(6)
         self.gridPdtia.setObjectName("gridPdtia")
-        self.gridPdtia.setHorizontalSpacing(6)
-        self.gridPdtia.setVerticalSpacing(6)
+        self.gridPdtia.setContentsMargins(10, 10, 10, 10)
         self.labelPdtiaStatus = QLabel(self.tabPdtia)
         self.labelPdtiaStatus.setObjectName("labelPdtiaStatus")
 
@@ -106,7 +109,7 @@ class Ui_DetectorPanel(object):
 
         self.comboPdtiaId = QComboBox(self.tabPdtia)
         self.comboPdtiaId.setObjectName("comboPdtiaId")
-        sizePolicy1 = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        sizePolicy1 = QSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
         sizePolicy1.setHorizontalStretch(0)
         sizePolicy1.setVerticalStretch(0)
         sizePolicy1.setHeightForWidth(self.comboPdtiaId.sizePolicy().hasHeightForWidth())
@@ -114,7 +117,7 @@ class Ui_DetectorPanel(object):
         self.comboPdtiaId.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        self.comboPdtiaId.setMinimumContentsLength(8)
+        self.comboPdtiaId.setMinimumContentsLength(3)
 
         self.gridPdtia.addWidget(self.comboPdtiaId, 1, 1, 1, 2)
 
@@ -130,19 +133,19 @@ class Ui_DetectorPanel(object):
         self.comboProfile.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
-        self.comboProfile.setMinimumContentsLength(8)
+        self.comboProfile.setMinimumContentsLength(3)
 
-        self.gridPdtia.addWidget(self.comboProfile, 2, 1, 1, 1)
+        self.gridPdtia.addWidget(self.comboProfile, 2, 1, 1, 2)
 
         self.buttonReloadProfiles = QPushButton(self.tabPdtia)
         self.buttonReloadProfiles.setObjectName("buttonReloadProfiles")
 
-        self.gridPdtia.addWidget(self.buttonReloadProfiles, 2, 2, 1, 1)
+        self.gridPdtia.addWidget(self.buttonReloadProfiles, 3, 0, 1, 1)
 
         self.buttonOpenCalibration = QPushButton(self.tabPdtia)
         self.buttonOpenCalibration.setObjectName("buttonOpenCalibration")
 
-        self.gridPdtia.addWidget(self.buttonOpenCalibration, 3, 0, 1, 3)
+        self.gridPdtia.addWidget(self.buttonOpenCalibration, 3, 1, 1, 2)
 
         self.pdtiaAverageLayout = QHBoxLayout()
         self.pdtiaAverageLayout.setObjectName("pdtiaAverageLayout")
@@ -166,7 +169,7 @@ class Ui_DetectorPanel(object):
 
         self.gridPdtia.addLayout(self.pdtiaAverageLayout, 4, 0, 1, 3)
 
-        self.darkLayout = QHBoxLayout()
+        self.darkLayout = QVBoxLayout()
         self.darkLayout.setObjectName("darkLayout")
         self.buttonDarkTare = QPushButton(self.tabPdtia)
         self.buttonDarkTare.setObjectName("buttonDarkTare")
@@ -192,14 +195,9 @@ class Ui_DetectorPanel(object):
         self.tabPm400 = QWidget()
         self.tabPm400.setObjectName("tabPm400")
         self.gridPm400 = QGridLayout(self.tabPm400)
+        self.gridPm400.setSpacing(6)
         self.gridPm400.setObjectName("gridPm400")
-        self.gridPm400.setHorizontalSpacing(6)
-        self.gridPm400.setVerticalSpacing(6)
-        self.labelPm400Status = QLabel(self.tabPm400)
-        self.labelPm400Status.setObjectName("labelPm400Status")
-
-        self.gridPm400.addWidget(self.labelPm400Status, 0, 0, 1, 1)
-
+        self.gridPm400.setContentsMargins(10, 10, 10, 10)
         self.pm400StatusLayout = QHBoxLayout()
         self.pm400StatusLayout.setSpacing(6)
         self.pm400StatusLayout.setObjectName("pm400StatusLayout")
@@ -217,40 +215,10 @@ class Ui_DetectorPanel(object):
 
         self.gridPm400.addLayout(self.pm400StatusLayout, 0, 1, 1, 2)
 
-        self.labelResource = QLabel(self.tabPm400)
-        self.labelResource.setObjectName("labelResource")
-
-        self.gridPm400.addWidget(self.labelResource, 1, 0, 1, 1)
-
-        self.comboPm400Resource = QComboBox(self.tabPm400)
-        self.comboPm400Resource.setObjectName("comboPm400Resource")
-        sizePolicy1.setHeightForWidth(self.comboPm400Resource.sizePolicy().hasHeightForWidth())
-        self.comboPm400Resource.setSizePolicy(sizePolicy1)
-        self.comboPm400Resource.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
-        )
-        self.comboPm400Resource.setMinimumContentsLength(8)
-
-        self.gridPm400.addWidget(self.comboPm400Resource, 1, 1, 1, 1)
-
         self.buttonPm400Refresh = QPushButton(self.tabPm400)
         self.buttonPm400Refresh.setObjectName("buttonPm400Refresh")
 
-        self.gridPm400.addWidget(self.buttonPm400Refresh, 1, 2, 1, 1)
-
-        self.labelWavelength = QLabel(self.tabPm400)
-        self.labelWavelength.setObjectName("labelWavelength")
-
-        self.gridPm400.addWidget(self.labelWavelength, 2, 0, 1, 1)
-
-        self.spinWavelength = QDoubleSpinBox(self.tabPm400)
-        self.spinWavelength.setObjectName("spinWavelength")
-        self.spinWavelength.setDecimals(1)
-        self.spinWavelength.setMinimum(200.000000000000000)
-        self.spinWavelength.setMaximum(2000.000000000000000)
-        self.spinWavelength.setValue(633.000000000000000)
-
-        self.gridPm400.addWidget(self.spinWavelength, 2, 1, 1, 2)
+        self.gridPm400.addWidget(self.buttonPm400Refresh, 3, 0, 1, 3)
 
         self.pm400ButtonLayout = QHBoxLayout()
         self.pm400ButtonLayout.setObjectName("pm400ButtonLayout")
@@ -264,7 +232,48 @@ class Ui_DetectorPanel(object):
 
         self.pm400ButtonLayout.addWidget(self.buttonPm400Zero)
 
-        self.gridPm400.addLayout(self.pm400ButtonLayout, 3, 0, 1, 3)
+        self.gridPm400.addLayout(self.pm400ButtonLayout, 4, 0, 1, 3)
+
+        self.labelPm400Status = QLabel(self.tabPm400)
+        self.labelPm400Status.setObjectName("labelPm400Status")
+
+        self.gridPm400.addWidget(self.labelPm400Status, 0, 0, 1, 1)
+
+        self.comboPm400Resource = QComboBox(self.tabPm400)
+        self.comboPm400Resource.setObjectName("comboPm400Resource")
+        sizePolicy1.setHeightForWidth(self.comboPm400Resource.sizePolicy().hasHeightForWidth())
+        self.comboPm400Resource.setSizePolicy(sizePolicy1)
+        self.comboPm400Resource.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.comboPm400Resource.setMinimumContentsLength(3)
+
+        self.gridPm400.addWidget(self.comboPm400Resource, 1, 1, 1, 2)
+
+        self.labelResource = QLabel(self.tabPm400)
+        self.labelResource.setObjectName("labelResource")
+
+        self.gridPm400.addWidget(self.labelResource, 1, 0, 1, 1)
+
+        self.spinWavelength = QDoubleSpinBox(self.tabPm400)
+        self.spinWavelength.setObjectName("spinWavelength")
+        self.spinWavelength.setDecimals(1)
+        self.spinWavelength.setMinimum(200.000000000000000)
+        self.spinWavelength.setMaximum(2000.000000000000000)
+        self.spinWavelength.setValue(633.000000000000000)
+
+        self.gridPm400.addWidget(self.spinWavelength, 2, 1, 1, 2)
+
+        self.labelWavelength = QLabel(self.tabPm400)
+        self.labelWavelength.setObjectName("labelWavelength")
+
+        self.gridPm400.addWidget(self.labelWavelength, 2, 0, 1, 1)
+
+        self.verticalSpacer = QSpacerItem(
+            20, 40, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding
+        )
+
+        self.gridPm400.addItem(self.verticalSpacer, 5, 0, 1, 3)
 
         self.gridPm400.setColumnStretch(1, 1)
         self.tabDetector.addTab(self.tabPm400, "")
@@ -317,9 +326,6 @@ class Ui_DetectorPanel(object):
         self.comboProfile.setPlaceholderText(
             QCoreApplication.translate("DetectorPanel", "\u2014 Kein Profil geladen \u2014", None)
         )
-        self.buttonReloadProfiles.setText(
-            QCoreApplication.translate("DetectorPanel", "Aktualisieren", None)
-        )
         # if QT_CONFIG(tooltip)
         self.buttonReloadProfiles.setToolTip(
             QCoreApplication.translate(
@@ -327,8 +333,8 @@ class Ui_DetectorPanel(object):
             )
         )
         # endif // QT_CONFIG(tooltip)
-        self.buttonOpenCalibration.setText(
-            QCoreApplication.translate("DetectorPanel", "Kalibrierungstool\u2026", None)
+        self.buttonReloadProfiles.setText(
+            QCoreApplication.translate("DetectorPanel", "Aktualisieren", None)
         )
         # if QT_CONFIG(tooltip)
         self.buttonOpenCalibration.setToolTip(
@@ -337,8 +343,8 @@ class Ui_DetectorPanel(object):
             )
         )
         # endif // QT_CONFIG(tooltip)
-        self.checkPdtiaAverage.setText(
-            QCoreApplication.translate("DetectorPanel", "Mittelung aktivieren", None)
+        self.buttonOpenCalibration.setText(
+            QCoreApplication.translate("DetectorPanel", "Kalibrierungstool\u2026", None)
         )
         # if QT_CONFIG(tooltip)
         self.checkPdtiaAverage.setToolTip(
@@ -349,6 +355,9 @@ class Ui_DetectorPanel(object):
             )
         )
         # endif // QT_CONFIG(tooltip)
+        self.checkPdtiaAverage.setText(
+            QCoreApplication.translate("DetectorPanel", "Mittelung aktivieren", None)
+        )
         # if QT_CONFIG(tooltip)
         self.spinPdtiaAverages.setToolTip(
             QCoreApplication.translate(
@@ -361,9 +370,6 @@ class Ui_DetectorPanel(object):
         self.spinPdtiaAverages.setSuffix(
             QCoreApplication.translate("DetectorPanel", " Werte", None)
         )
-        self.buttonDarkTare.setText(
-            QCoreApplication.translate("DetectorPanel", "Dunkelstrom nullen", None)
-        )
         # if QT_CONFIG(tooltip)
         self.buttonDarkTare.setToolTip(
             QCoreApplication.translate(
@@ -373,8 +379,8 @@ class Ui_DetectorPanel(object):
             )
         )
         # endif // QT_CONFIG(tooltip)
-        self.buttonDarkReset.setText(
-            QCoreApplication.translate("DetectorPanel", "Offset zur\u00fccksetzen", None)
+        self.buttonDarkTare.setText(
+            QCoreApplication.translate("DetectorPanel", "Dunkelstrom nullen", None)
         )
         # if QT_CONFIG(tooltip)
         self.buttonDarkReset.setToolTip(
@@ -383,6 +389,9 @@ class Ui_DetectorPanel(object):
             )
         )
         # endif // QT_CONFIG(tooltip)
+        self.buttonDarkReset.setText(
+            QCoreApplication.translate("DetectorPanel", "Offset zur\u00fccksetzen", None)
+        )
         # if QT_CONFIG(tooltip)
         self.valueDarkOffset.setToolTip(
             QCoreApplication.translate(
@@ -394,7 +403,6 @@ class Ui_DetectorPanel(object):
             self.tabDetector.indexOf(self.tabPdtia),
             QCoreApplication.translate("DetectorPanel", "PD-TIA", None),
         )
-        self.labelPm400Status.setText(QCoreApplication.translate("DetectorPanel", "Status", None))
         self.ledPm400Status.setStyleSheet(
             QCoreApplication.translate(
                 "DetectorPanel",
@@ -402,9 +410,33 @@ class Ui_DetectorPanel(object):
                 None,
             )
         )
-        self.labelResource.setText(
-            QCoreApplication.translate("DetectorPanel", "VISA-Adresse", None)
+        # if QT_CONFIG(tooltip)
+        self.buttonPm400Refresh.setToolTip(
+            QCoreApplication.translate("DetectorPanel", "VISA-Ressourcenliste neu einlesen", None)
         )
+        # endif // QT_CONFIG(tooltip)
+        self.buttonPm400Refresh.setText(
+            QCoreApplication.translate("DetectorPanel", "Aktualisieren", None)
+        )
+        # if QT_CONFIG(tooltip)
+        self.buttonPm400Connect.setToolTip(
+            QCoreApplication.translate("DetectorPanel", "PM400 verbinden oder trennen", None)
+        )
+        # endif // QT_CONFIG(tooltip)
+        self.buttonPm400Connect.setText(
+            QCoreApplication.translate("DetectorPanel", "Verbinden", None)
+        )
+        # if QT_CONFIG(tooltip)
+        self.buttonPm400Zero.setToolTip(
+            QCoreApplication.translate(
+                "DetectorPanel", "Dunkelstrom-Nullabgleich des PM400 starten", None
+            )
+        )
+        # endif // QT_CONFIG(tooltip)
+        self.buttonPm400Zero.setText(
+            QCoreApplication.translate("DetectorPanel", "Nullabgleich (Zero)", None)
+        )
+        self.labelPm400Status.setText(QCoreApplication.translate("DetectorPanel", "Status", None))
         # if QT_CONFIG(tooltip)
         self.comboPm400Resource.setToolTip(
             QCoreApplication.translate(
@@ -414,16 +446,8 @@ class Ui_DetectorPanel(object):
             )
         )
         # endif // QT_CONFIG(tooltip)
-        self.buttonPm400Refresh.setText(
-            QCoreApplication.translate("DetectorPanel", "Aktualisieren", None)
-        )
-        # if QT_CONFIG(tooltip)
-        self.buttonPm400Refresh.setToolTip(
-            QCoreApplication.translate("DetectorPanel", "VISA-Ressourcenliste neu einlesen", None)
-        )
-        # endif // QT_CONFIG(tooltip)
-        self.labelWavelength.setText(
-            QCoreApplication.translate("DetectorPanel", "Wellenl\u00e4nge", None)
+        self.labelResource.setText(
+            QCoreApplication.translate("DetectorPanel", "VISA-Adresse", None)
         )
         # if QT_CONFIG(tooltip)
         self.spinWavelength.setToolTip(
@@ -435,24 +459,9 @@ class Ui_DetectorPanel(object):
         )
         # endif // QT_CONFIG(tooltip)
         self.spinWavelength.setSuffix(QCoreApplication.translate("DetectorPanel", " nm", None))
-        self.buttonPm400Connect.setText(
-            QCoreApplication.translate("DetectorPanel", "Verbinden", None)
+        self.labelWavelength.setText(
+            QCoreApplication.translate("DetectorPanel", "Wellenl\u00e4nge", None)
         )
-        # if QT_CONFIG(tooltip)
-        self.buttonPm400Connect.setToolTip(
-            QCoreApplication.translate("DetectorPanel", "PM400 verbinden oder trennen", None)
-        )
-        # endif // QT_CONFIG(tooltip)
-        self.buttonPm400Zero.setText(
-            QCoreApplication.translate("DetectorPanel", "Nullabgleich (Zero)", None)
-        )
-        # if QT_CONFIG(tooltip)
-        self.buttonPm400Zero.setToolTip(
-            QCoreApplication.translate(
-                "DetectorPanel", "Dunkelstrom-Nullabgleich des PM400 starten", None
-            )
-        )
-        # endif // QT_CONFIG(tooltip)
         self.tabDetector.setTabText(
             self.tabDetector.indexOf(self.tabPm400),
             QCoreApplication.translate("DetectorPanel", "PM400", None),

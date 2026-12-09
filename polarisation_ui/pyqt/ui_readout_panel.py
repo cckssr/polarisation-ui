@@ -58,7 +58,7 @@ class Ui_ReadoutPanel(object):
     def setupUi(self, ReadoutPanel):
         if not ReadoutPanel.objectName():
             ReadoutPanel.setObjectName("ReadoutPanel")
-        ReadoutPanel.resize(265, 401)
+        ReadoutPanel.resize(251, 387)
         self.verticalLayout = QVBoxLayout(ReadoutPanel)
         self.verticalLayout.setObjectName("verticalLayout")
         self.verticalLayout.setContentsMargins(5, 5, 5, 5)

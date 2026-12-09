@@ -59,7 +59,7 @@ class Ui_SavePanel(object):
     def setupUi(self, SavePanel):
         if not SavePanel.objectName():
             SavePanel.setObjectName("SavePanel")
-        SavePanel.resize(339, 259)
+        SavePanel.resize(325, 248)
         self.gridLayout = QGridLayout(SavePanel)
         self.gridLayout.setSpacing(6)
         self.gridLayout.setObjectName("gridLayout")
@@ -156,6 +156,7 @@ class Ui_SavePanel(object):
         self.labelDropbox = QLabel(SavePanel)
         self.labelDropbox.setObjectName("labelDropbox")
         self.labelDropbox.setTextFormat(Qt.TextFormat.RichText)
+        self.labelDropbox.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.labelDropbox.setOpenExternalLinks(True)
 
         self.gridLayout.addWidget(self.labelDropbox, 6, 0, 1, 2)

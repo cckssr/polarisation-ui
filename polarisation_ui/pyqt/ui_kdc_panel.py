@@ -60,7 +60,7 @@ class Ui_KdcPanel(object):
     def setupUi(self, KdcPanel):
         if not KdcPanel.objectName():
             KdcPanel.setObjectName("KdcPanel")
-        KdcPanel.resize(301, 227)
+        KdcPanel.resize(287, 213)
         self.gridLayout = QGridLayout(KdcPanel)
         self.gridLayout.setSpacing(6)
         self.gridLayout.setObjectName("gridLayout")

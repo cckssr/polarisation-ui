@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>347</width>
-    <height>147</height>
+    <width>333</width>
+    <height>133</height>
    </rect>
   </property>
   <property name="title">
@@ -94,7 +94,7 @@
     </layout>
    </item>
    <item row="2" column="0" colspan="2">
-    <layout class="QHBoxLayout" name="zeroLayout">
+    <layout class="QVBoxLayout" name="zeroLayout">
      <item>
       <widget class="QPushButton" name="buttonZero">
        <property name="text">

@@ -50,6 +50,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QSpinBox,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -60,7 +61,7 @@ class Ui_StagePanel(object):
     def setupUi(self, StagePanel):
         if not StagePanel.objectName():
             StagePanel.setObjectName("StagePanel")
-        StagePanel.resize(347, 147)
+        StagePanel.resize(333, 133)
         self.gridLayout = QGridLayout(StagePanel)
         self.gridLayout.setSpacing(6)
         self.gridLayout.setObjectName("gridLayout")
@@ -112,7 +113,7 @@ class Ui_StagePanel(object):
 
         self.gridLayout.addLayout(self.averageLayout, 1, 0, 1, 2)
 
-        self.zeroLayout = QHBoxLayout()
+        self.zeroLayout = QVBoxLayout()
         self.zeroLayout.setObjectName("zeroLayout")
         self.buttonZero = QPushButton(StagePanel)
         self.buttonZero.setObjectName("buttonZero")
