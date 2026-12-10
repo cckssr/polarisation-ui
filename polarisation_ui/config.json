@@ -12,30 +12,21 @@
   },
   "connection": {
     "max_retry_attempts": 10,
-    "backoff_delays_ms": [
-      1000,
-      2000,
-      4000,
-      8000,
-      15000
-    ]
+    "backoff_delays_ms": [1000, 2000, 4000, 8000, 15000]
   },
   "pdtia": {
-    "device_ids": [
-      "E20057",
-      "E83569"
-    ],
+    "device_ids": ["E20057", "E83569"],
     "gain_auto_switch_power_W": {
       "1": {
-        "min": 0.000080,
+        "min": 0.00008,
         "max": 1.0
       },
       "2": {
-        "min": 0.0000080,
+        "min": 0.000008,
         "max": 0.00012
       },
       "3": {
-        "min": 8.0E-7,
+        "min": 8.0e-7,
         "max": 0.000012
       },
       "4": {
@@ -81,7 +72,8 @@
   "save": {
     "tk_designation": "TK41",
     "base_folder": "Polarisation",
-    "default_filename_hint": "messung"
+    "default_filename_hint": "messung",
+    "weekday_names": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
   },
   "display_format": {
     "angle_dp": 2,
@@ -618,11 +610,7 @@
       "tab_title_ads": "ADS1220",
       "tab_title_raw_stream": "Raw Stream",
       "tab_title_self_test": "Selbsttest",
-      "combo_encoder_items": [
-        "A – Sample",
-        "B – Detektor",
-        "Beide"
-      ]
+      "combo_encoder_items": ["A – Sample", "B – Detektor", "Beide"]
     },
     "event_log_panel": {},
     "log_window": {
@@ -1316,12 +1304,8 @@
     },
     "student": {
       "name": "Praktikum",
-      "closed_docks": [
-        "dockEventLog"
-      ],
-      "hidden_tabs": [
-        "power_drift"
-      ],
+      "closed_docks": ["dockEventLog"],
+      "hidden_tabs": ["power_drift"],
       "hidden_widgets": {
         "main_window": [
           "actionEncoderDebug",
@@ -1334,14 +1318,8 @@
           "checkPdtiaAverage",
           "spinPdtiaAverages"
         ],
-        "sample_stage_panel": [
-          "checkAverage",
-          "spinAverages"
-        ],
-        "detector_stage_panel": [
-          "checkAverage",
-          "spinAverages"
-        ]
+        "sample_stage_panel": ["checkAverage", "spinAverages"],
+        "detector_stage_panel": ["checkAverage", "spinAverages"]
       },
       "overrides": {
         "ui": {

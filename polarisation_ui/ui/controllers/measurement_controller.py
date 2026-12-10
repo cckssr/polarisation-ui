@@ -179,7 +179,8 @@ class MeasurementController(QObject):
         """Dropbox folder name for the current group and team."""
         tk = self._cfg.get("save.tk_designation", "TKXX")
         subterm = sanitize_subterm_for_folder(self._team) if self._team else ""
-        return create_dropbox_foldername(self._group, tk, subterm)
+        weekdays = self._cfg.get("save.weekday_names")  # German, independent of the locale
+        return create_dropbox_foldername(self._group, tk, subterm, weekday_names=weekdays)
 
     def file_stem(self, hint: str, tokens: list[str]) -> str:
         """File name stem (no extension) for an export with ``hint`` and ``tokens``."""

@@ -13,6 +13,8 @@ from polarisation_ui.core.models import TabExport
 from polarisation_ui.core.power_calibration import PowerCalibrationProfile
 from polarisation_ui.infrastructure.utils import create_dropbox_foldername
 
+WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
 
 def _export(tokens: list[str] | None = None) -> TabExport:
     return TabExport(
@@ -27,7 +29,7 @@ def _export(tokens: list[str] | None = None) -> TabExport:
 def _folder(group: str, team: str = "") -> str:
     tk = "TK41"
     sub = team.replace(" ", "_")
-    return create_dropbox_foldername(group, tk, sub)
+    return create_dropbox_foldername(group, tk, sub, weekday_names=WEEKDAYS)
 
 
 # ---- naming -----------------------------------------------------------------------------------
