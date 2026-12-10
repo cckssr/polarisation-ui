@@ -3,12 +3,20 @@
 Reads a power-calibration JSON profile (as produced by
 ``polarisation_ui.core.power_calibration.PowerCalibrationProfile.save``) and
 fits a watts-per-volt linear regression for each PD-TIA gain stage present in
-the file, reporting slope, intercept, R², residuals, RMSE, and dynamic range.
+the file, reporting slope, intercept, R², residuals, RMSE, and dynamic range
+(plain least squares, kept for reference).
+
+It then runs the main app's own analysis (``polarisation_ui.core.detector_analysis``)
+on the *same* weighted fit the application uses for live power conversion:
+relative residuals per power decade, curvature, forward/return-pass difference,
+noise-equivalent power, the usable power window per gain, sensitivity ratios, and
+a comparison with the configured auto-switch windows (``pdtia.gain_auto_switch_power_W``).
 
 Usage:
     python analyze_detector.py Det_A.json
     python analyze_detector.py Det_A.json --no-plot
     python analyze_detector.py Det_A.json --save-plot Det_A_analysis.png
+    python analyze_detector.py Det_A.json --app-config path/to/config.json
 """
 
 from __future__ import annotations
@@ -23,6 +31,30 @@ import matplotlib.gridspec as gridspec
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy import stats
+
+try:
+    from polarisation_ui.core.detector_analysis import (
+        ProfileAnalysis,
+        analyse_profile,
+        compare_with_limits,
+    )
+    from polarisation_ui.core.power_calibration import (
+        PowerCalibrationProfile,
+        load_gain_power_limits,
+    )
+except ImportError:  # run from a checkout without an editable install
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from polarisation_ui.core.detector_analysis import (
+        ProfileAnalysis,
+        analyse_profile,
+        compare_with_limits,
+    )
+    from polarisation_ui.core.power_calibration import (
+        PowerCalibrationProfile,
+        load_gain_power_limits,
+    )
+
+DEFAULT_CONFIG = Path(__file__).resolve().parent.parent / "polarisation_ui" / "config.json"
 
 
 @dataclass
@@ -43,10 +75,15 @@ class GainAnalysis:
     dynamic_range_db: float
 
 
+def _load_json(path: Path) -> dict:
+    """Load the full raw calibration JSON, unfiltered."""
+    with path.open() as f:
+        return json.load(f)
+
+
 def _load_points(path: Path) -> dict[str, list[list[float]]]:
     """Extract only the gain->points mapping from the JSON, ignoring all other fields."""
-    with path.open() as f:
-        data = json.load(f)
+    data = _load_json(path)
     gains_raw: dict = data.get("gains", {})
     return {gain_id: entry["points"] for gain_id, entry in gains_raw.items() if entry.get("points")}
 
@@ -167,7 +204,130 @@ def _print_report(results: list[GainAnalysis], source_name: str) -> None:
     print(sep)
 
 
-def _plot(results: list[GainAnalysis], source_name: str, save_path: Path | None) -> None:
+def _print_app_fit_report(
+    analysis: ProfileAnalysis,
+    limits: dict[int, tuple[float, float]],
+    sep: str,
+) -> None:
+    """Print the weighted-fit analysis the application itself relies on."""
+    print("  Application fit (weighted, P = slope * (V - V0)) and usable windows")
+    print(sep)
+    col = "{:>5}  {:>12}  {:>9}  {:>8}  {:>8}  {:>8}  {:>8}  {:>10}  {:>10}"
+    print(
+        col.format(
+            "Gain",
+            "Slope (W/V)",
+            "V0 (mV)",
+            "rms %",
+            "max %",
+            "nonlin %",
+            "return %",
+            "min (W)",
+            "max (W)",
+        )
+    )
+    for stage, r in analysis.gains.items():
+        if r.slope_W_per_V is None:
+            print(f"{stage:>5}  no usable fit")
+            continue
+        hyst = "-" if r.hysteresis_pct is None else f"{r.hysteresis_pct:+.2f}"
+        print(
+            col.format(
+                stage,
+                f"{r.slope_W_per_V:.4e}",
+                f"{r.offset_V * 1e3:+.2f}",
+                f"{r.rms_rel_pct:.2f}",
+                f"{r.max_rel_pct:.2f}",
+                f"{r.nonlinearity_pct:.2f}",
+                hyst,
+                f"{r.p_min_W:.2e}",
+                f"{r.p_max_W:.2e}",
+            )
+        )
+    print()
+    print("  Mean relative residual per power quintile (low -> high), %")
+    for stage, r in analysis.gains.items():
+        cells = "  ".join(f"{p:.1e}W:{b:+.2f}" for p, b in r.decade_bias_pct)
+        print(f"    Gain {stage}: {cells}")
+    print()
+    if analysis.sensitivity_ratios:
+        print(
+            "  Sensitivity ratio slope(g)/slope(g+1) and usable-window overlap p_max(g+1)/p_min(g)"
+        )
+        for g, ratio in analysis.sensitivity_ratios.items():
+            ov = analysis.window_overlap_ratios.get(g)
+            ov_txt = "n/a" if ov is None else f"{ov:.1f}x"
+            print(f"    Gain {g} -> {g + 1}: ratio {ratio:.2f}, overlap {ov_txt}")
+        print()
+    if limits:
+        notes = compare_with_limits(analysis, limits)
+        print("  Configured auto-switch windows vs. usable windows")
+        for note in notes or ["consistent"]:
+            print(f"    {note}")
+        print()
+    if analysis.warnings:
+        print("  Warnings")
+        for w in analysis.warnings:
+            print(f"    {w}")
+        print()
+
+
+def _print_metadata(data: dict, hyphen_sep: str) -> None:
+    """Print the optional intensity_control and gain_crosscheck blocks, if present.
+
+    Both are informational metadata added for the ND-filter intensity source
+    (see polarisation_ui.infrastructure.devices.intensity_actuator and
+    polarisation_ui.core.gain_crosscheck) — entirely absent in profiles from
+    older app versions or from a rotating-polariser-only calibration, so this
+    prints nothing extra for those.
+    """
+    intensity = data.get("intensity_control")
+    if intensity:
+        print("  Intensity source")
+        print(hyphen_sep)
+        print(f"    Kind            : {intensity.get('kind', '?')}")
+        if "stage" in intensity:
+            print(f"    Stage           : {intensity['stage']}")
+        if "range" in intensity:
+            lo, hi = intensity["range"]
+            unit = intensity.get("unit", "")
+            print(f"    Range           : {lo:.3f} … {hi:.3f} {unit}")
+        if "power_range_W" in intensity:
+            p_lo, p_hi = intensity["power_range_W"]
+            print(f"    Power range     : {p_lo:.3e} W … {p_hi:.3e} W")
+        if "dynamic_range_dB" in intensity:
+            print(f"    Dynamic range   : {intensity['dynamic_range_dB']:.1f} dB")
+        if "angle_offset_deg" in intensity:
+            print(f"    Angle offset    : {intensity['angle_offset_deg']:.2f}°")
+        grid = intensity.get("grid")
+        if grid:
+            print(
+                f"    Grid            : mode={grid.get('mode', '?')}, "
+                f"n={grid.get('n', '?')}, tolerance={grid.get('tolerance_pct', '?')}%"
+            )
+        print()
+
+    crosscheck = data.get("gain_crosscheck")
+    if crosscheck:
+        print("  Gain-switch cross-check")
+        print(hyphen_sep)
+        verdict = "OK" if crosscheck.get("passed") else "FAILED"
+        print(f"    Verdict         : {verdict}")
+        print(f"    Worst spread    : {crosscheck.get('worst_spread_pct', float('nan')):.2f}%")
+        print(
+            f"    Worst PM400 dev.: {crosscheck.get('worst_pm_deviation_pct', float('nan')):.2f}%"
+        )
+        print(f"    Tolerance       : {crosscheck.get('tolerance_pct', float('nan')):.2f}%")
+        print(f"    Levels tested   : {len(crosscheck.get('levels', []))}")
+        print()
+
+
+def _plot(
+    results: list[GainAnalysis],
+    source_name: str,
+    save_path: Path | None,
+    profile: PowerCalibrationProfile,
+) -> None:
     """Render a multi-panel linearity/residual/comparison figure and show or save it."""
     n_gains = len(results)
     colors = plt.cm.tab10(np.linspace(0, 0.9, n_gains))
@@ -203,14 +363,10 @@ def _plot(results: list[GainAnalysis], source_name: str, save_path: Path | None)
         ax_log.scatter(r.voltages, r.powers, s=18, color=color, label=f"G{r.gain_id}", zorder=3)
         ax_log.plot(v_fit, p_fit, color=color, lw=1.2, alpha=0.7)
 
-        ax_res.scatter(
-            r.voltages,
-            r.residuals * 1e9,
-            s=18,
-            color=color,
-            label=f"G{r.gain_id}",
-            zorder=3,
-        )
+        fit = profile.gain_cal(int(r.gain_id)).fit()
+        if fit is not None:
+            rel = (fit[0] * (r.voltages - fit[1]) - r.powers) / r.powers * 100.0
+            ax_res.scatter(r.powers, rel, s=18, color=color, label=f"G{r.gain_id}", zorder=3)
         ax_res.axhline(0, color="gray", lw=0.8, ls="--")
 
     ax_lin.set_xlabel("Sensor voltage (V)")
@@ -226,9 +382,10 @@ def _plot(results: list[GainAnalysis], source_name: str, save_path: Path | None)
     ax_log.legend(fontsize=8)
     ax_log.grid(True, alpha=0.3, which="both")
 
-    ax_res.set_xlabel("Sensor voltage (V)")
-    ax_res.set_ylabel("Residual (nW)")
-    ax_res.set_title("Fit residuals")
+    ax_res.set_xlabel("Reference power (W)")
+    ax_res.set_xscale("log")
+    ax_res.set_ylabel("Relative residual (%)")
+    ax_res.set_title("Application-fit residuals")
     ax_res.legend(fontsize=8)
     ax_res.grid(True, alpha=0.3)
 
@@ -292,6 +449,16 @@ def main() -> None:
         metavar="PATH",
         help="Save plot to file instead of showing it",
     )
+    parser.add_argument(
+        "--app-config",
+        "--config",
+        dest="config",
+        type=Path,
+        default=None,
+        metavar="APP_CONFIG_JSON",
+        help="the APP's config.json holding pdtia.gain_auto_switch_power_W, not the "
+        "calibration profile (default: polarisation_ui/config.json)",
+    )
     args = parser.parse_args()
 
     if not args.file.exists():
@@ -311,8 +478,27 @@ def main() -> None:
 
     _print_report(results, args.file.name)
 
+    raw = _load_json(args.file)
+    profile = PowerCalibrationProfile.load(args.file)
+    stored = {
+        int(k): float(v["conversion_factor_W_per_V"])
+        for k, v in raw.get("gains", {}).items()
+        if v.get("conversion_factor_W_per_V")
+    }
+    analysis = analyse_profile(profile, stored_factors=stored)
+    limits: dict[int, tuple[float, float]] = {}
+    config_path = args.config or DEFAULT_CONFIG
+    if args.config is not None and not config_path.exists():
+        print(f"Error: config file not found: {config_path}", file=sys.stderr)
+        sys.exit(1)
+    if config_path.exists():
+        with config_path.open(encoding="utf-8") as fh:
+            limits = load_gain_power_limits(json.load(fh))
+    _print_app_fit_report(analysis, limits, "-" * 72)
+    _print_metadata(raw, "-" * 72)
+
     if not args.no_plot:
-        _plot(results, args.file.name, args.save_plot)
+        _plot(results, args.file.name, args.save_plot, profile)
 
 
 if __name__ == "__main__":

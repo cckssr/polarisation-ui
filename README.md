@@ -1,7 +1,7 @@
 # Polarisation-UI
 
 [![CI](https://github.com/cckssr/polarisation-ui/actions/workflows/ci.yml/badge.svg)](https://github.com/cckssr/polarisation-ui/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 
 Desktop application for polarisation experiments on a manual goniometer bench. The application reads two absolute magnetic encoder angles (sample stage and detector arm) and an ADS1220 photodiode intensity simultaneously over SCPI from an Arduino Nano ESP32. Angle changes are manual by default; an optional Thorlabs KDC101 + PRM1-Z8 motorised stage drives the automated wave-plate sweep and power-calibration workflows. The focus is on stable live display, reproducible point capture, and clean export.
@@ -70,6 +70,22 @@ Light source → Polariser (Encoder A) → Sample/medium → Analyser (Encoder B
 
 Encoder B is mechanically linked so that a complete detector scan corresponds to a full polarisation state sweep.
 
+### Ellipsometry
+
+The bench doubles as a rotating-analyser ellipsometer (RAE): fixed polariser (azimuth `P`) → sample at angle of incidence `θ` → rotating analyser (KDC101, optionally rotated by hand) → photodetector. The analyser intensity is a two-harmonic function of its azimuth `A`:
+
+```math
+I(A) = I₀ · [1 + α·cos(2A) + β·sin(2A)]
+```
+
+fit exactly (linear least squares, no iterative solver) to recover `α, β`, then converted to the ellipsometric angles:
+
+```math
+tan(Ψ) = √((1+α)/(1-α)) · |tan(P)|,   cos(Δ) = β / √(1-α²)
+```
+
+A rotating-analyser ellipsometer only measures `cos(Δ)`, so the sign of `Δ` is fundamentally undetermined (a compensator would be needed to resolve it) — this is surfaced in the tab and in export metadata, not hidden. `(Ψ, Δ)` at one angle of incidence inverts in closed form to a pseudo refractive index `(n, k)` for a bare sample; a series across several angles of incidence (set by hand, since the sample/detector arm are not motorised) additionally fits a 3-phase ambient/film/substrate model for thickness and film index, reporting alternative thickness solutions where the single-wavelength measurement is periodically ambiguous. See `polarisation_ui/core/ellipsometry.py` for the full derivation and `EllipsometryTab` for the workflow.
+
 ---
 
 ## Installation
@@ -86,7 +102,7 @@ To pin to a specific release:
 pip install git+https://github.com/cckssr/polarisation-ui.git@v1.0.0
 ```
 
-The production wheel does **not** include the mock Arduino simulator or test utilities.
+The production wheel does **not** include the mock Arduino simulator or test utilities, so `--simulate` needs a source checkout (development installation below).
 
 ### Development Installation
 
@@ -110,11 +126,17 @@ The `dev` extras install `ruff`, `pytest`, `pytest-qt`, and `build`. The mock Ar
 # Launch full measurement UI (connects to real hardware on first run)
 polarisation-ui
 
+# Launch the reduced lab-course interface ("Praktikum": no encoder debug, no calibration windows)
+polarisation-ui --profile student
+
+# Run without hardware on simulated devices (Arduino, KDC101, PM400)
+polarisation-ui --simulate
+
 # Launch encoder debug window only (SCPI terminal, diagnostics)
 polarisation-ui --debug-only
 ```
 
-On first launch the application shows a connection dialog — select the serial port of the Arduino Nano ESP32 and click Connect. The default baud rate is 115200.
+The main window has the device panels (Arduino, sample and detector stage, KDC101, detector PD-TIA/PM400) in the left dock, the live readouts with the gain buttons, measurement control and saving in the right dock, the experiment tabs in the centre and the event log at the bottom. Docks can be collapsed from the toolbar; the layout is remembered per profile, F11 toggles full screen. The toolbar switches between the `Experte` and `Praktikum` profiles at run time (devices are reconnected). Select the serial port of the Arduino Nano ESP32 in the Arduino panel and click Verbinden; the default baud rate is 115200.
 
 ### Hardware-Free Testing (Developer Mode)
 
@@ -125,19 +147,36 @@ python -m polarisation_ui.infrastructure.mocks.mock_arduino
 # Prints: PTY Slave Path: /dev/ttys005
 ```
 
-Then launch the UI — the mock PTY path appears automatically in the port list (registered via temp file). The simulator generates Malus-law-correct intensity curves.
+Then launch the UI — the mock PTY path appears automatically in the port list (registered via temp file). The simulator generates Malus-law-correct intensity curves. `polarisation-ui --simulate` does the same in one step and also simulates the KDC101 and the PM400.
+
+### Power Calibration
+
+The automated power-calibration wizard (menu → "Automatische Leistungskalibrierung") records (voltage, power) pairs for each PD-TIA gain stage and writes a `PowerCalibrationProfile` JSON. It supports two intensity actuators, selectable per run:
+
+- **Polarisator** (default) — a KDC101 + PRM1-Z8 rotating polariser; intensity follows Malus's law.
+- **ND-Filter** — an axial (rotary) variable neutral-density filter turned by a stepper motor, driven by a separate ESP32 + DRV8825 controller over USB serial (firmware in `src_nd_stepper/`, flash with `pio run -t upload`; pins, microstepping and optional home switch are set in `src_nd_stepper/src/config.h`). Positions are wheel angles in degrees; zero is only a reference, so negative angles are allowed (software travel limits default to ±360°, `CONF:MOT:LIM`). The _ND-Linearität_ tab of the automatic power calibration repeats scans (optionally alternating direction) and compares the OD-vs-angle straight-line fit, scan-to-scan scatter and forward/backward hysteresis against a tolerance. Sweep points are chosen in the _power_ domain (log- or linear-spaced target watts, inverted to wheel angle via the calibrated range scan) rather than in angle, with closed-loop bisection against the live PM400 reading to correct for wedge drift.
+
+Three additional tabs support bringing the ND filter into service:
+
+- **ND-Bereich** — scans the wheel across its range and derives the usable `[clear, dark]` angle range from the power-meter curve (persisted in `~/.config/polarisation-ui/auto_calibration_settings.json`).
+- **Detektor-Vergleich** — cross-checks a second PM400 against the first across the calibrated ND range, to validate a reference meter before trusting it for PD-TIA calibration. Results export to a standalone JSON (not a calibration profile).
+- **Gain-Prüfung** — after calibrating, verifies that every PD-TIA gain stage reports the same watts at a handful of power levels chosen from the overlap of adjacent `gain_auto_switch_power_W` windows in `config.json`.
+
+Profiles carry optional `intensity_control` and `gain_crosscheck` metadata blocks describing how the run was performed; both are additive and ignored by older application versions and by `calibration_tool/analyze_detector.py`'s point-based fit.
 
 ---
 
 ## Configuration
 
-The application is configured via `polarisation_ui/config.json`. Language-specific strings and all tunable parameters live under the `"de"` key. The `"version"` key at the root is managed automatically by CI.
+The application is configured via `polarisation_ui/config.json`. German UI strings (`ui`, `messages`), profiles, plot colours and all tunable parameters are top-level sections. The `"version"` key at the root is managed automatically by CI.
 
 ### Key Configuration Parameters
 
 | Key path                            | Type   | Default                           | Description                                             |
 | ----------------------------------- | ------ | --------------------------------- | ------------------------------------------------------- |
-| `application.name`                  | string | `"Polarisation UI"`               | Window title                                            |
+| `application.name`                  | string | `"Polarisation UI"`               | Application name (log files, Qt application name)       |
+| `application.profile`               | string | `"expert"`                        | Start profile: `expert` or `student` (Praktikum)        |
+| `application.window_mode`           | string | `"maximized"`                     | Start mode: `maximized`, `fullscreen` or `normal`       |
 | `debug.level_default`               | string | `"info"`                          | Log level: `verbose`, `info`, `error`, `off`            |
 | `connection.max_retry_attempts`     | int    | `10`                              | Serial reconnect attempts before giving up              |
 | `connection.backoff_delays_ms`      | list   | `[1000, 2000, 4000, 8000, 15000]` | Exponential backoff sequence                            |
@@ -148,7 +187,10 @@ The application is configured via `polarisation_ui/config.json`. Language-specif
 | `acquisition.sample_stage_inverted` | bool   | `true`                            | Invert Encoder A direction                              |
 | `acquisition.spike_filter_enabled`  | bool   | `false`                           | Drop readings that jump more than `spike_max_delta_deg` |
 | `save.base_folder`                  | string | `"Polarisation"`                  | Root export folder name                                 |
-| `ui.theme`                          | string | `"dark"`                          | UI theme: `dark` or `light`                             |
+
+Further sections: `ui.<form>` holds the German texts of every Designer form by object name, `messages.<area>` the status and error texts, `profiles.<name>` the tabs and widgets a profile hides (`hidden_tabs`, `hidden_widgets`), the docks it closes at startup but keeps available (`closed_docks`) plus text `overrides`, and `plot_colors` the curve colours (plot backgrounds follow the system light/dark palette). After editing texts, run `polarisation_ui/pyqt/pyuic.sh` so the Designer forms show them too.
+
+**Design check without hardware or devices:** `python -m polarisation_ui.pyqt.preview <form> --watch` shows a Designer form with the configured texts (no argument: choose the form in a dialog) and reloads it when the `.ui` file or `config.json` is saved. It needs only PySide6 and loads nothing from the infrastructure layer. Qt Creator opens `pyproject.toml` as a Python project (`[tool.pyside6-project]`); _Run_ starts this preview. Add new forms to that file list.
 
 Override the config at runtime by placing a custom `config.json` in the current working directory — it takes priority over the bundled one.
 
@@ -202,7 +244,7 @@ Qt signals: angles_updated, intensity_updated, diagnostics_updated,
             error_occurred, retry_connecting, reconnect_succeeded,
             connection_lost, measurement_started/stopped
   ↓
-MainWindow, PlotTabBase subclasses (MalusTab, BrewsterTab, WaveplateTab)
+Controllers → MainWindow panels, PlotTabBase subclasses (MalusTab, BrewsterTab, WaveplateTab, EllipsometryTab, PowerDriftTab)
 ```
 
 ### Testing
@@ -240,8 +282,11 @@ polarisation-ui/
 │   │   ├── devices/          # Encoder, ADC, and optional-module adapters
 │   │   ├── mocks/            # MockArduino + mock devices + port registry (dev/test)
 │   │   └── modules/          # HostModule protocol + ModuleRegistry singleton
-│   └── ui/                   # PySide6 widgets, windows, controllers
-│       └── widgets/tabs/     # Experiment tabs: malus_tab, brewster_tab, waveplate_tab
+│   ├── pyqt/                 # Qt Designer forms (*.ui), generated ui_*.py, pyuic.sh, preview
+│   └── ui/                   # PySide6 windows, controllers, panels, tabs, profiles
+│       ├── controllers/      # Connection, KDC101, PM400, detector, measurement, session
+│       ├── widgets/panels/   # Dock panels (one Designer form each)
+│       └── widgets/tabs/     # Experiment tabs: malus, brewster, waveplate, ellipsometry, power drift
 ├── calibration_tool/         # Sibling app — KDC101 encoder calibration
 ├── src_arduino/              # PlatformIO firmware (Arduino Nano ESP32)
 ├── tests/                    # pytest suite
@@ -273,7 +318,7 @@ Version is kept in sync across three files automatically:
 
 - `pyproject.toml` — `version = "X.Y.Z"`
 - `polarisation_ui/__init__.py` — `__version__ = "X.Y.Z"`
-- `polarisation_ui/config.json` — `{"version": "X.Y.Z", "de": {...}}`
+- `polarisation_ui/config.json` — `{"version": "X.Y.Z", ...sections...}`
 
 ---
 
@@ -284,6 +329,7 @@ Version is kept in sync across three files automatically:
 - **Malus's Law** — `I = I₀ cos²(θ)`: live cos² fit, peak readout, manual point capture to measurement table, CSV export
 - **Brewster's Angle** tab — sample scan, intensity vs. angle display, p/s polarisation selection
 - **Wave Plate (λ/4, λ/2)** tab — KDC101-driven automated angle sweep; records averaged intensity vs. waveplate angle; exports with `qwp`/`hwp` filename token and sweep metadata
+- **Ellipsometry** tab — rotating-analyser ellipsometry (RAE): manual or KDC101-driven analyser sweep at a hand-set angle of incidence, live `I(A) = I₀(1 + α·cos2A + β·sin2A)` fit → (Ψ, Δ) per AOI, multi-AOI series with pseudo-(n, k), and a bare-substrate / film-on-substrate optical-model fit (see [Ellipsometry](#ellipsometry) below)
 - **KDC101 motorised stage** — pylablib driver (`KDC101Polariser`): connect by serial number, home, move_to, get_position_deg, enable; `KDC101ModuleAdapter` wires it into `ModuleRegistry`; `MockKDC101Polariser` for headless tests
 - **Plot-Tab extensibility** — `PlotTabBase` + `TabRegistry`; new experiments register as subclasses in `ui/widgets/tabs/`
 - **Session journal** — append-only CSV autosave with `fsync` for crash-safe data recovery
@@ -291,19 +337,18 @@ Version is kept in sync across three files automatically:
 
 ### Planned: Additional Polarisation Experiments
 
-Brewster's angle and wave plates (λ/4, λ/2) are already implemented — see
-`BrewsterTab` / `WaveplateTab` in the Implemented list above. Each experiment
-below is a still-planned `PlotTabBase` subclass to be registered in
-`polarisation_ui/ui/widgets/tabs/`. All would work in manual mode immediately;
-automated scanning can reuse the KDC101-driven sweep pattern already
-implemented in `WaveplateTab`.
+Brewster's angle, wave plates (λ/4, λ/2), and ellipsometry are already
+implemented — see `BrewsterTab` / `WaveplateTab` / `EllipsometryTab` in the
+Implemented list above. Each experiment below is a still-planned
+`PlotTabBase` subclass to be registered in `polarisation_ui/ui/widgets/tabs/`.
+All would work in manual mode immediately; automated scanning can reuse the
+KDC101-driven sweep pattern already implemented in `WaveplateTab`.
 
 | Experiment                                      | Physics                         | Key Observable                                                                       |
 | ----------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------ |
 | **Optical Rotation (chiral media)**             | Biot: `[α] = α / (l·c)`         | Specific rotation of sugar solutions at varying concentration                        |
 | **Fresnel Coefficients**                        | `Rs`, `Rp` vs incidence angle   | Experimental verification with adjustable refractive-index fit overlay               |
 | **Birefringence / wave plate characterisation** | Retardance `Γ` from ellipticity | Characterise unknown wave plates beyond fixed λ/4, λ/2 (full-wave, custom retarders) |
-| **Basic Ellipsometry**                          | `Δ`, `Ψ` → film thickness       | Thin film characterisation via Drude approximation                                   |
 
 #### Optical Rotation (Detail)
 
@@ -326,7 +371,7 @@ Fill a cuvette of known path length `l` with a sugar solution of concentration `
 5. Run the full test suite: `QT_QPA_PLATFORM=offscreen pytest tests/`
 6. Open a PR — the CI workflow runs automatically on push
 
-**Commit style:** `scope: imperative subject` — e.g. `malus: add cos² fit overlay`. One commit per work session (batch related changes).
+**Commits:** one commit per phase (a self-contained step, or one logical change), after `ruff format`, `ruff check`, `prettier` on changed Markdown/JSON and a passing test suite. Messages follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): imperative subject`, e.g. `feat(malus): add cos² fit overlay` or `fix(calibration): apply profiles to the raw voltage`. Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`; breaking changes get `!` and a `BREAKING CHANGE:` footer.
 
 **New experiments:** Follow the `New Feature Workflow` in `CLAUDE.md` — define a dataclass in `core/models.py`, add a service method, implement a `PlotTabBase` subclass in `ui/widgets/tabs/`, and register it in `TabRegistry`.
 
@@ -334,6 +379,6 @@ Fill a cuvette of known path length `l` with a sugar solution of concentration `
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+Apache License 2.0 — see [LICENSE](LICENSE). The vendored PM400 driver (`polarisation_ui/infrastructure/modules/pm400.py`, from PyMeasure) keeps its MIT notice.
 
 ---

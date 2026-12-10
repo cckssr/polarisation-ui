@@ -8,19 +8,20 @@ PySide6 desktop app for a **polarisation / Malus-law goniometer bench** built ar
 
 Hardware surface (fixed — no sensors beyond these are planned):
 
-| Role                 | Device                               | Transport      |
-| -------------------- | ------------------------------------ | -------------- |
-| Sample angle         | AS5048A #A (14-bit magnetic encoder) | SPI → Arduino  |
-| Detector-arm angle   | AS5048A #B                           | SPI → Arduino  |
-| Intensity (PD-TIA)   | ADS1220 24-bit ADC                   | SPI → Arduino  |
-| PD-TIA discrete gain | 4 GPIO lines, high/low combinations  | Arduino GPIO   |
-| Polariser rotation   | Thorlabs KDC101 + PRM1-Z8            | USB (pylablib) |
+| Role                 | Device                                                           | Transport               |
+| -------------------- | ---------------------------------------------------------------- | ----------------------- |
+| Sample angle         | AS5048A #A (14-bit magnetic encoder)                             | SPI → Arduino           |
+| Detector-arm angle   | AS5048A #B                                                       | SPI → Arduino           |
+| Intensity (PD-TIA)   | ADS1220 24-bit ADC                                               | SPI → Arduino           |
+| PD-TIA discrete gain | 4 GPIO lines, high/low combinations                              | Arduino GPIO            |
+| Polariser rotation   | Thorlabs KDC101 + PRM1-Z8                                        | USB (pylablib)          |
+| ND-filter wheel      | Axial variable ND + stepper, ESP32 + DRV8825 (`src_nd_stepper/`) | USB serial (SCPI-style) |
 
 `calibration_tool/` is a sibling PySide6 app using a KDC101 reference stage to calibrate AS5048A eccentricity/ellipticity errors.
 
-## Phased overhaul in progress
+## Architecture blueprint
 
-A broad SCPI redesign + UI abstraction is rolling out in phases. Phase tracking lives in the plan file at `~/.claude/plans/analyse-the-current-state-swift-cocoa.md` — `ARCHITECTURE.md` is a project-agnostic architectural blueprint (deliberately reusable elsewhere) and does not track phase status. Items marked **(planned Phase N)** below do not yet exist — do not reference them as implemented code.
+The SCPI redesign and the Designer-based UI overhaul are complete; there is no open phase plan. `ARCHITECTURE.md` is a project-agnostic architectural blueprint (deliberately reusable elsewhere) and does not track project status.
 
 ## Architecture
 
@@ -33,31 +34,19 @@ ui/  →  core/                 (direct when needed)
 
 **Forbidden**: `core/ → ui/`, `core/ → infrastructure/`, `infrastructure/ → ui/`.
 
-### UI / Qt Designer separation rule — MANDATORY
+### UI rules (oct-ui style) — MANDATORY
 
-**Every visual element in a window or dialog must be declared in its `.ui` file. Python code must never construct Qt widgets, layouts, or dialogs.**
+The UI follows the cross-project skill **`pyside-designer-ui`** (`~/.claude/skills/pyside-designer-ui/SKILL.md`); load it before any UI work. Project specifics:
 
-Rules:
-
-- All `QWidget`, `QLabel`, `QPushButton`, `QLayout`, `QGroupBox`, `QLCDNumber`, `QComboBox`, `QTableWidget`, `QAction` (menus), etc. go in `.ui` → regenerate with `pyuic.sh`.
-- Python files (`mainwindow.py`, `encoder_debug_window.py`, `acq_settings.py`, `log_window.py`, …) contain **only signal connections, slot logic, and state manipulation** — no widget construction.
-- Qt imports in those files are restricted to: base classes (`QMainWindow`, `QDialog`), modal helpers (`QFileDialog`, `QMessageBox`), event types (`QCloseEvent`), and `@Slot` / `QTimer`.
-- `QButtonGroup` may be constructed in Python because it is a non-visual logical helper; its buttons must still be declared in the `.ui` file.
-
-**Exceptions (explicitly permitted to build widgets in Python):**
-
-| File                                                                                                           | Reason                                                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `power_calibration_window.py`                                                                                  | User-approved exception — no `.ui` counterpart by design                                                                                                                                                      |
-| `brewster_curve_plot.py`, `brewster_detector_plot.py`, `malus_curve_plot.py`, `multi_gain_calibration_plot.py` | pyqtgraph custom widgets — Qt Designer cannot host third-party custom widgets                                                                                                                                 |
-| `PlotTabBase` subclasses (`brewster_tab.py`, `malus_tab.py`, …)                                                | Not an exception — these load a `Ui_*Tab` from a `.ui` file inside `build()` and promote pyqtgraph plots via `<customwidget>`; `build()` is the wiring hook, not a licence to construct widgets                |
-| `log_window.py`                                                                                                | Sanctioned exception: imports `QObject, Qt, Signal, QTextCursor` beyond the usual whitelist for a cross-thread logging bridge (log records arrive off the Qt main thread and must be marshalled via a signal) |
-
-`auto_power_calibration_window.py` now has a `.ui` counterpart (`ui_auto_power_calibration.py`) and is **not** an exception — it follows the normal Designer-first rule.
-
-**Known pre-existing violation** (to be migrated, do not extend further):
-
-- `encoder_debug_window.py` — builds several programmatic tabs/panels on top of `encoder_debug.ui`; scope is large, tracked as tech-debt.
+- **Designer only.** Every widget, layout, dock, toolbar action and tab page is declared in a `.ui` file under `polarisation_ui/pyqt/`; Python only loads the form, applies strings, wires signals and updates state. Allowed in Python: base classes, `QFileDialog`/`QMessageBox`, event types, `QTimer`, `QSettings`, `QButtonGroup` (buttons in the `.ui`), adding items into Designer-declared containers (tabs, table rows, combo items, plot curves). There are **no exceptions** any more — the former ones (power calibration window, encoder debug dialog) are Designer forms now. pyqtgraph plot wrappers (`widgets/*_plot.py`) build only pyqtgraph content.
+- **Object names** use the oct prefixes (`button`, `label` (caption), `value` (live value), `spin`, `combo`, `check`, `radio`, `edit`, `group`, `table`, `scroll`, `dock`, `action`, `led`, `lcd`, `tab`, `*Plot`).
+- **Strings.** All user-visible German strings live in `polarisation_ui/config.json`: `ui.<form>.<objectName>[@tooltip|suffix|prefix|placeholder|title|tab]` (applied by `ui/i18n.py::apply_strings`), code-read texts as `ui.<form>.<snake_key>` via `config.text(...)`, status/warning/error texts as `messages.<area>.<key>` via `config.message(...)`, worker log/failure texts of `infrastructure/qt_threads.py` as `messages.workers.<key>` via `_msg(...)`, tab titles as `ui.tabs.<tab_id>`, plot labels as `ui.plots.*`. No German literal in Python (tests check this per module); code, logs and tests stay English.
+- **Workflow for a form change:** edit the `.ui` → add strings to `config.json` → `polarisation_ui/pyqt/pyuic.sh <form>` (syncs the config texts into the `.ui`, regenerates `ui_<form>.py`) → wire signals. `.venv/bin/python -m polarisation_ui.pyqt.preview <form> --watch` shows a form without logic; it imports nothing from `infrastructure/` (promoted panels are built from their own form, pyqtgraph plots become placeholders) and must stay that way (`tests/ui/test_designer_forms.py`). Qt Creator opens `pyproject.toml` as a Python project (`[tool.pyside6-project]`, every `.ui` must be listed there); its Run starts the preview, which asks for a form and reloads on save. `tests/ui/test_designer_forms.py` fails when a form and the config drift apart.
+- **Config access:** `infrastructure/config.py` — `load_config(path=None, overrides=None, profile=None) -> AppConfig`, `default_config()` (cached); widgets and dialogs take `config: AppConfig | None = None`. `import_config()` is a deprecated shim.
+- **Plots** take background/foreground from the window palette (`ui/plot_style.py::style_plot`) and series colours from `plot_colors`; never hard-code `setBackground("w")`.
+- **Profiles** (`profiles` in `config.json`): `expert` (default, full UI) and `student` ("Praktikum", hides the encoder debug window and every entry to the calibration windows). `profiles.<p>.hidden_widgets` names Designer objects per root (`main_window`, panel names, tab ids); `profiles.<p>.closed_docks` names main-window docks that start closed but stay available (the student event log); typos are reported by `ui/profile.py::apply_profile` and the tests. Code never checks the profile name.
+- **Screens:** the main window must fit 1920×1080 with both docks and 1366×768 with the right dock collapsed (`tests/ui/test_small_screens.py`).
+- `log_window.py` keeps its cross-thread logging bridge (`QObject`, `Signal`, `QTextCursor` imports).
 
 ### `polarisation_ui/core/`
 
@@ -67,6 +56,8 @@ Pure Python — **no PySide6, no Qt, no hardware I/O, no serial imports**.
 - `exceptions.py` — `GoniometerError`, `AngleLimitError`, `AngleMismatchError`, `InvalidEncoderReading`, `IncompatibleFirmwareError`, `KDC101Error`, `KDC101TimeoutError`, `PM400Error`.
 - `utils.py` — `circular_mean_deg`, `linear_angle_grid`, `windowed_average_intensity`.
 - `auto_calibration_settings.py`, `power_calibration.py` — auto-calibration settings and power-calibration logic.
+- `nd_filter.py`, `nd_linearity.py` — ND-wheel usable-range analysis and OD-vs-angle linearity / repeatability analysis over several scans.
+- `ellipsometry.py` — rotating-analyser ellipsometry physics: RAE harmonic fit → (Ψ, Δ), two-phase pseudo-(n, k) inversion, three-phase ambient/film/substrate model fit (numpy grid search, no scipy dependency).
 
 ### `polarisation_ui/infrastructure/`
 
@@ -75,9 +66,12 @@ Device adapters, serial I/O, Qt threading helpers, config, logging. No business 
 - `device_manager.py` — `GoniometerDeviceManager` (connect, reconnect, read_angles, diagnostics).
 - `devices/dual_encoder.py` — `DualEncoderArduino` SCPI client.
 - `devices/kdc101_polariser.py` — KDC101 polariser stage adapter.
+- `devices/nd_stepper.py` — `NDStepperStage` client for the ND-filter wheel controller (angles in degrees, negative angles allowed — zero is only a reference; protocol documented in `src_nd_stepper/src/main.cpp`).
+- `devices/intensity_actuator.py` — `PolariserActuator` / `NDFilterActuator` used by the power-calibration sweeps; device failures derive from `ActuatorError`.
 - `devices/pm400.py` — PM400 power-meter adapter.
 - `mocks/mock_arduino.py` — PTY-based SCPI-speaking simulator for tests.
-- `mocks/mock_kdc101_polariser.py`, `mocks/mock_pm400.py` — device mocks.
+- `mocks/mock_kdc101_polariser.py`, `mocks/mock_pm400.py`, `mocks/mock_nd_stage.py` — in-memory device mocks.
+- `mocks/mock_nd_stepper_firmware.py` — PTY-based simulator of the ND-stepper firmware, for `NDStepperStage` protocol tests.
 - `mocks/mock_port_registry.py` — PTY port registry for mock discovery.
 - `serial_device.py` — low-level serial/text/PTY I/O with auto-reconnect helpers.
 - `qt_threads.py` — `QThread`-based workers (the only Qt usage in this layer).
@@ -87,21 +81,19 @@ Device adapters, serial I/O, Qt threading helpers, config, logging. No business 
 
 ### `polarisation_ui/ui/`
 
-PySide6 widgets. Thin event handlers — delegate all logic to core/infrastructure.
+PySide6 widgets and controllers. Thin event handlers — logic lives in controllers, core and infrastructure.
 
-- `windows/mainwindow.py` — `MainWindow`.
-- `windows/encoder_debug_window.py` — `EncoderDebugDialog` (SCPI terminal, diagnostics).
-- `windows/auto_power_calibration_window.py` — automated power-calibration wizard.
-- `controllers/data_controller.py` — `DataController` polls at 10 Hz via `QTimer`, emits Qt signals (`angles_updated`, `intensity_updated`, `diagnostics_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, `measurement_started/stopped`).
-- `widgets/brewster_curve_plot.py`, `widgets/brewster_detector_plot.py`, `widgets/malus_curve_plot.py` — pyqtgraph plots.
-- `widgets/event_log_panel.py` — collapsible event-log panel.
-- `widgets/plot_tab_base.py` — `PlotTabBase` abstract base class for experiment tabs.
-- `widgets/tab_registry.py` — `TabRegistry` singleton; hides tabs whose `required_modules` are absent.
-- `widgets/tabs/brewster_tab.py` — Brewster-angle tab (sample scan + peak finding).
-- `widgets/tabs/malus_tab.py` — Malus-law tab (manual analyser-angle entry, averaged intensity).
-- `widgets/tabs/waveplate_tab.py` — Wave plate tab (λ/4, λ/2); requires `kdc101` module; drives `MalusSweepWorker` for automated angle sweep.
-- `dialogs/`, `common/`.
-- Qt Designer files live under `polarisation_ui/pyqt/` (`*.ui` sources, `ui_*.py` generated by `pyuic.sh`).
+- `windows/main_window.py` — `MainWindow(config, simulate, persist)`: toolbar, left dock `dockControls` (Arduino, sample/detector stage, KDC101, detector panels), right dock `dockMeasurement` (readouts + gain, measurement, save panels), central experiment tabs, bottom `dockEventLog`; layout persisted per profile in `QSettings`. `windows/auxiliary_windows.py` opens the dialogs below.
+- `launcher.py` — `Launcher` builds the window for a profile and rebuilds it on a profile switch (reconnects devices). `profile.py` — `apply_profile`, `profile_roots`.
+- `context.py` — `AppContext` (config + all controllers), `create(config, simulate, persist)`; `simulate=True` runs on `infrastructure/simulation.py::SimulatedBench` (mocks), also via `main.py --simulate`.
+- `controllers/` — `connection_controller.py` (Arduino), `kdc_controller.py`, `pm400_controller.py`, `detector_controller.py` (PD-TIA gain + auto-switch, calibration profile, dark tare), `measurement_controller.py` (start/stop/reset, file name, save), `session_controller.py` (session state, orphan journals), `status.py` (`StatusHub`), `data_controller.py` (`DataController`, 10 Hz poll, Qt signals `frame_ready`, `angles_updated`, `intensity_updated`, `power_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, …). Controllers never touch widgets.
+- `widgets/panels/` — one Designer form + thin `QGroupBox` class per dock panel (signals + setters, no device access).
+- `widgets/tab_host.py` — tab creation, module gating, `hidden_tabs`, required stream sources, event fan-out. `widgets/plot_tab_base.py`, `widgets/tab_registry.py`, `widgets/tab_title.py` (`TabTitle` descriptor → `ui.tabs.<tab_id>`).
+- `widgets/tabs/` — `brewster_tab.py`, `malus_tab.py`, `waveplate_tab.py` (requires `kdc101`), `ellipsometry_tab.py` (physics in `core/ellipsometry.py`), `power_drift_tab.py`.
+- `widgets/*_plot.py` — pyqtgraph plots (labels from `ui.plots`); `widgets/event_log_panel.py`, `elided_label.py`, `vscroll.py` (`lock_vertical_scroll`).
+- `windows/encoder_debug_window.py` (SCPI terminal, diagnostics), `power_calibration_window.py`, `auto_power_calibration_window.py`, `log_window.py`; `dialogs/acq_settings.py`; `common/` (status LED, status bar, dialogs, PM400 combo, busy check, session prompts).
+- `i18n.py` (`apply_strings`), `plot_style.py` (`style_plot`, `plot_colors`).
+- Qt Designer files live under `polarisation_ui/pyqt/` (`*.ui` sources, `ui_*.py` generated by `pyuic.sh`, plus `forms.py`, `sync_texts.py` and `preview.py`).
 
 ### Data flow
 
@@ -111,7 +103,8 @@ Arduino (SCPI 2.0.x over serial)
   → GoniometerDeviceManager (lifecycle, reconnect)
   → DataController (QTimer 10 Hz, circular averaging)
   → Qt signals
-  → MainWindow / plot widgets / PlotTabBase subclasses
+  → controllers (connection, detector, measurement, …) / TabHost
+  → MainWindow panels / plot widgets / PlotTabBase subclasses
 ```
 
 ## Build & Run
@@ -122,11 +115,16 @@ Arduino (SCPI 2.0.x over serial)
 # Install (dev extras include ruff, pytest-cov)
 .venv/bin/pip install -e ".[dev]"
 
-# Run the app
+# Run the app (--simulate: mock devices, --profile expert|student)
 .venv/bin/python main.py
+.venv/bin/python main.py --simulate --profile student
 
-# Run all tests
-.venv/bin/pytest tests/
+# Regenerate Designer modules (all forms or the named ones) / preview a form
+polarisation_ui/pyqt/pyuic.sh [form ...]
+.venv/bin/python -m polarisation_ui.pyqt.preview main_window --watch   # no args: pick a form
+
+# Run all tests (Qt tests headless)
+QT_QPA_PLATFORM=offscreen .venv/bin/pytest tests/
 
 # Single test file
 .venv/bin/pytest tests/infrastructure/test_dual_encoder_with_mock.py
@@ -176,12 +174,12 @@ Experiment tabs will each own their controls + plots and subscribe to the data s
 # polarisation_ui/ui/widgets/tabs/my_experiment.py
 class MyExperimentTab(PlotTabBase):
     tab_id = "my_experiment"
-    tab_title = "My Experiment"
+    tab_title = TabTitle()               # German title from config.json ui.tabs.my_experiment
     required_sources = {"ENC:BOTH", "ADC"}
     required_modules: set[str] = set()   # e.g. {"kdc101"} when KDC is required
 
     def build(self) -> None:
-        # construct layout, plots, controls
+        # load Ui_MyExperimentTab from my_experiment_tab.ui, apply_strings, wire signals
         ...
 
     def on_frame(self, frame: Frame) -> None:
@@ -195,7 +193,7 @@ Register once in `widgets/tabs/__init__.py`:
 TabRegistry.register(MyExperimentTab)
 ```
 
-Registry hides tabs whose `required_modules` are not currently injected. Malus and Brewster tabs are already registered; `MainWindow` drives tab instantiation through the registry.
+`TabHost` instantiates registered tabs, hides those whose `required_modules` are not injected or that the active profile lists in `hidden_tabs`; `MainWindow` never names a concrete tab. Add the tab's form strings under `ui.my_experiment_tab` and its title under `ui.tabs.my_experiment`.
 
 ## Connection Resilience Policy
 
@@ -214,8 +212,10 @@ Branch naming: `feat/…`, `fix/…`, `refactor/…`, `docs/…`. Base branch: `
 
 Commits:
 
-- **Batch all changes from one work session into a single commit.** Do not split by file or by sub-step.
-- Style: `scope: imperative subject` (e.g. `scpi: bump to 2.0.0 and route ADS1220`), body explains the why.
+- **One commit per phase.** A phase is one self-contained step of a plan (or one logical change when there is no plan). Commit it as soon as it is done, without asking again, so phases never pile up uncommitted. Do not split a phase by file or sub-step, and do not run work across a phase boundary in parallel.
+- **Before every commit:** `.venv/bin/ruff format polarisation_ui tests`, `.venv/bin/ruff check polarisation_ui tests`, `prettier --write` on changed Markdown/JSON (never on generated `ui_*.py`), and `QT_QPA_PLATFORM=offscreen .venv/bin/pytest tests/` must pass.
+- **Conventional Commits:** `type(scope): imperative subject`, e.g. `fix(calibration): apply profiles to the raw voltage` or `feat(malus): add cos² fit overlay`. Types: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`, `style`. The scope is the area (`calibration`, `scpi`, `ui`, `nd`, `pm400`, `build`, …) and may be left out. Mark breaking changes with `!` (`feat(scpi)!: …`) and a `BREAKING CHANGE:` footer. The body explains the why.
+- Merging another branch in is its own phase; type the merge commit by its content (e.g. `fix(calibration): merge calibration_improvment …`).
 - Never `push --force` to `main`.
 - Never amend unless the user explicitly asks.
 - Never skip hooks (`--no-verify`) unless the user explicitly asks.
@@ -230,8 +230,8 @@ Keep main context lean so Pro-plan rate limits go further:
 - **Never re-read a file you just edited** — the harness tracks state; re-reading only burns cache.
 - **Do not generate report / summary `.md` files** unless the user explicitly asks. Work from conversation context.
 - Use absolute paths; use `TodoWrite` for multi-step tasks; keep inter-tool narration short.
-- **Remind the user to `/clear` or start a new conversation** at the end of a completed task or when the conversation grows long — this drops cache tokens and keeps the next session fast and cheap. Natural boundaries: end of each phase in the plan file, after a commit, after a long debugging session.
-- After any phase that changes public APIs or the SCPI tree, run `/update-docs` **(planned Phase 7)** before moving on.
+- **Remind the user to `/clear` or start a new conversation** at the end of a completed task or when the conversation grows long — this drops cache tokens and keeps the next session fast and cheap. Natural boundaries: end of each phase of a plan, after a commit, after a long debugging session.
+- After any phase that changes public APIs or the SCPI tree, update `README.md`, `docs/scpi-reference.md` and this file in the same phase.
 
 ## Testing Conventions
 
@@ -239,6 +239,8 @@ Keep main context lean so Pro-plan rate limits go further:
 - **Mock hardware via `MockArduino`** (PTY-based SCPI simulator at `polarisation_ui/infrastructure/mocks/mock_arduino.py`) — do not invent new mock transports.
 - **Every resilience change gets a disconnection-path test.** Use `MockArduino.kill_pty()` to tear down the PTY mid-stream and simulate a sudden disconnect.
 - Type hints required on new code; no unqualified `Any`.
+- UI tests use the `window` / `connected` fixtures of `tests/ui/conftest.py` (`MainWindow(config, simulate=True, persist=False)`, QSettings redirected) — hardware is never required. Controller tests live in `tests/ui/controllers/`, panel tests in `tests/ui/panels/`.
+- Required UI guards: `test_designer_forms.py` (forms ↔ config), string-key resolution per form, `test_small_screens.py`, `test_profile.py`.
 
 ## Troubleshooting
 
@@ -254,7 +256,7 @@ Keep main context lean so Pro-plan rate limits go further:
 3. Surface via `DataController` signals or a dedicated controller method.
 4. Consume from the owning `PlotTabBase` subclass or existing widget.
 5. Add tests alongside: core → pure unit; infrastructure → against `MockArduino`; ui → with `QTest`.
-6. Run `/update-docs` (Phase 7+) if the change touches public APIs or SCPI.
+6. Update `README.md`, `docs/scpi-reference.md` and this file if the change touches public APIs or SCPI.
 
 ## Naming Conventions
 
@@ -270,6 +272,10 @@ Keep main context lean so Pro-plan rate limits go further:
 `calibration_tool/` is a standalone sibling PySide6 app correcting AS5048A misalignment against a Thorlabs KDC101 reference stage. Its own `main.py`, `config.py`, `devices/`, `calibration/`, `plotting/`, `tests/`.
 
 It currently **duplicates** the encoder-client concept (`calibration_tool/devices/arduino_encoder.py` vs. `polarisation_ui/infrastructure/devices/dual_encoder.py`). Consolidation onto the main-app's infrastructure is a deferred follow-up — don't pick it up incidentally. The host-side KDC101 driver is now implemented at `polarisation_ui/infrastructure/devices/kdc101_polariser.py` (using pylablib); `calibration_tool/devices/kdc101_stage.py` is the calibration tool's independent copy.
+
+## ND-Stepper Firmware
+
+Separate PlatformIO project under `./src_nd_stepper/` (generic ESP32 + DRV8825) that turns the axial ND-filter wheel. Build/flash from that directory (`pio run`, `pio run -t upload`). Pin map, microstepping, gear ratio and the optional home switch live in `src/config.h`; it reuses the SCPI line parser from `src_arduino/src/scpi_parse.inc`. This is a different device from the encoder/ADC Arduino below.
 
 ## Arduino Firmware
 

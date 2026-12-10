@@ -66,6 +66,15 @@ class Frame:
       bit 1 — Encoder B parity error (transient)
       bit 2 — Encoder A persistent error flag (self-latching; clear via CONF:ENC:ERR A)
       bit 3 — Encoder B persistent error flag (self-latching; clear via CONF:ENC:ERR B)
+
+    ``detector`` names which detector produced ``power_W``: ``"pdtia"`` (the
+    default) or ``"pm400"`` — see ``core.detector``.
+
+    ``power_offset_V`` is the PD-TIA zero-light offset expressed in the same
+    (dark-tared) domain as ``intensity``: ``power = conv_factor_W_per_V *
+    (intensity - power_offset_V)``. It is the calibration profile's per-gain
+    zero-light voltage minus the user's dark tare, and 0.0 when no profile is
+    in use.
     """
 
     ts_ms: int
@@ -76,6 +85,8 @@ class Frame:
     power_W: float | None = None
     conv_factor_W_per_V: float | None = None
     stat: int = 0  # streaming stat bitmask (see docstring)
+    power_offset_V: float = 0.0  # tare-domain zero-light offset — see docstring
+    detector: str = "pdtia"  # "pdtia" or "pm400" — see core.detector
 
 
 @dataclass
@@ -88,6 +99,7 @@ class BrewsterPoint:
     pdtia_gain: int = 0
     power_W: float | None = None
     conv_factor_W_per_V: float | None = None
+    detector: str = "pdtia"  # "pdtia" or "pm400" — see core.detector
 
 
 @dataclass
@@ -100,6 +112,41 @@ class MalusPoint:
     pdtia_gain: int = 0
     power_W: float | None = None
     conv_factor_W_per_V: float | None = None
+    detector: str = "pdtia"  # "pdtia" or "pm400" — see core.detector
+
+
+@dataclass
+class EllipsometryPoint:
+    """One raw analyser-sweep sample within a single angle-of-incidence measurement."""
+
+    analyser_angle: float  # logical KDC101 angle (before spinAnalyserOffset correction)
+    azimuth_deg: float  # analyser azimuth relative to the plane of incidence
+    intensity_V: float
+    power_W: float | None = None
+    pdtia_gain: int = 0
+    conv_factor_W_per_V: float | None = None
+    aoi_deg: float = float("nan")
+    detector_angle: float = float("nan")
+    detector: str = "pdtia"  # "pdtia" or "pm400" — see core.detector
+
+
+@dataclass
+class EllipsometrySeriesPoint:
+    """One completed angle-of-incidence measurement: an RAE fit plus its raw samples."""
+
+    aoi_deg: float
+    psi_deg: float
+    delta_deg: float
+    i0: float
+    alpha: float
+    beta: float
+    residual_rms: float
+    modulation: float
+    n_pseudo: float
+    k_pseudo: float
+    wavelength_nm: float
+    polariser_azimuth_deg: float
+    samples: list[EllipsometryPoint] = field(default_factory=list)
 
 
 @dataclass

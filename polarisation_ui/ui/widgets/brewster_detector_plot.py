@@ -3,8 +3,10 @@
 Shows detector arm angle (X) vs. intensity (Y) as the user sweeps the arm.
 A rolling buffer of recent samples forms the curve; angle debouncing suppresses
 duplicate readings when the detector is stationary.  The peak intensity sample
-is highlighted with a red marker to assist in finding the optimal position.
+is highlighted with a marker to assist in finding the optimal position.
 """
+
+from __future__ import annotations
 
 from collections import deque
 
@@ -13,6 +15,9 @@ import pyqtgraph as pg
 from PySide6.QtCore import Qt, Signal, Slot
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from polarisation_ui.infrastructure.config import AppConfig, default_config
+from polarisation_ui.ui.plot_style import plot_colors, style_plot
+
 
 class BrewsterDetectorPlot(QWidget):
     """Live rolling scatter: detector angle vs. intensity.
@@ -20,7 +25,7 @@ class BrewsterDetectorPlot(QWidget):
     Accepts samples at the incoming poll rate but only appends a new point when
     the angle has moved by at least MIN_ANGLE_DELTA degrees, suppressing noise
     when the detector arm is stationary.  Keeps the last MAX_POINTS samples and
-    highlights the maximum-intensity point with a red star and a vertical line.
+    highlights the maximum-intensity point with a star and a vertical line.
     """
 
     MAX_POINTS: int = 300
@@ -30,53 +35,90 @@ class BrewsterDetectorPlot(QWidget):
     # the buffer is empty.
     peak_changed = Signal(float, float)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
-        """Build the pyqtgraph plot widget with empty rolling buffers."""
+    def __init__(self, parent: QWidget | None = None, config: AppConfig | None = None) -> None:
+        """Build the pyqtgraph plot widget with empty rolling buffers.
+
+        The axis labels come from ``ui.plots`` in the configuration (default: ``default_config()``);
+        an owning tab passes its own configuration through :meth:`apply_config`.
+        """
         super().__init__(parent)
+        self._config: AppConfig = config if config is not None else default_config()
         self._angles: deque[float] = deque(maxlen=self.MAX_POINTS)
         self._intensities: deque[float] = deque(maxlen=self.MAX_POINTS)
         self._last_angle: float | None = None
+        self._power_mode: bool = False
         self._setup_plot()
+
+    def set_power_mode(self, enabled: bool) -> None:
+        """Switch the Y axis between PD-TIA intensity (V) and PM400 power (W).
+
+        Call whenever the active detector changes (see ``core.detector``);
+        does nothing but relabel the axis — the caller is responsible for
+        feeding the matching quantity to ``update_data()``.
+        """
+        if enabled == self._power_mode:
+            return
+        self._power_mode = enabled
+        self._apply_axis_labels()
+
+    def apply_config(self, config: AppConfig) -> None:
+        """Take the axis labels from ``config``."""
+        self._config = config
+        self._apply_axis_labels()
+
+    def _apply_axis_labels(self) -> None:
+        text = self._config.text
+        self._plot_widget.setLabel(
+            "bottom",
+            text("plots.brewster_detector_x_label"),
+            units=text("plots.brewster_detector_x_units"),
+        )
+        quantity = "power" if self._power_mode else "intensity"
+        self._plot_widget.setLabel(
+            "left",
+            text(f"plots.brewster_detector_{quantity}_label"),
+            units=text(f"plots.brewster_detector_{quantity}_units"),
+        )
 
     def _setup_plot(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
+        colors = plot_colors()
         self._plot_widget = pg.PlotWidget()
-        self._plot_widget.setBackground("w")
         self._plot_widget.showGrid(x=True, y=True, alpha=0.3)
-        self._plot_widget.setLabel("bottom", "Detektorwinkel", units="°")
-        self._plot_widget.setLabel("left", "Intensität", units="V")
+        self._apply_axis_labels()
 
-        # All buffered points: small blue dots
+        # All buffered points: small dots
         self._curve = self._plot_widget.plot(
             [],
             [],
             pen=None,
             symbol="o",
             symbolSize=4,
-            symbolBrush=pg.mkBrush(0, 100, 200, 180),
+            symbolBrush=pg.mkBrush(*colors.series_color(0), colors.point_alpha),
             symbolPen=pg.mkPen(None),
         )
-        # Peak marker: red star
+        # Peak marker: star
         self._peak = self._plot_widget.plot(
             [],
             [],
             pen=None,
             symbol="star",
             symbolSize=14,
-            symbolBrush=pg.mkBrush(200, 30, 30, 220),
+            symbolBrush=pg.mkBrush(*colors.marker, colors.point_alpha),
             symbolPen=pg.mkPen(None),
         )
         # Vertical line at peak angle
         self._peak_line = pg.InfiniteLine(
             angle=90,
             movable=False,
-            pen=pg.mkPen(color=(200, 30, 30), width=1.5, style=Qt.PenStyle.DashLine),
+            pen=pg.mkPen(color=colors.marker, width=1.5, style=Qt.PenStyle.DashLine),
         )
         self._peak_line.setVisible(False)
         self._plot_widget.addItem(self._peak_line)
 
+        style_plot(self._plot_widget)
         layout.addWidget(self._plot_widget)
 
     @Slot(float, float)

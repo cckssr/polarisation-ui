@@ -6,8 +6,14 @@ Entry point for the application. Sets up the Qt application,
 initializes logging, and launches the main window.
 
 Flags:
-  --debug-only   Skip the main window and open only the encoder debug dialog.
-                 Useful for hardware diagnostics without the full measurement UI.
+    --debug-only    Skip the main window and open only the encoder debug dialog.
+                    Useful for hardware diagnostics without the full measurement UI.
+    --power-cal     Launch the automatic power calibration window as a standalone
+    --simulate      Run the main window on simulated devices (mock Arduino, KDC101, PM400);
+                    no hardware needed. Reads and writes no user files (session state,
+                    journals, window layout), so mock data never mixes with real sessions.
+    --profile       UI profile of the main window (expert or student); default:
+                    ``application.profile`` of config.json. The toolbar can switch it at run time.
 """
 
 import argparse
@@ -29,14 +35,14 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from polarisation_ui.core.formatting import init_from_config
-from polarisation_ui.infrastructure.config import import_config
+from polarisation_ui.infrastructure.config import default_config
 from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
 from polarisation_ui.infrastructure.logging import Debug
+from polarisation_ui.ui.launcher import Launcher
 from polarisation_ui.ui.windows.auto_power_calibration_window import (
     AutoPowerCalibrationWindow,
 )
 from polarisation_ui.ui.windows.encoder_debug_window import EncoderDebugDialog
-from polarisation_ui.ui.windows.mainwindow import MainWindow
 
 
 def main():
@@ -62,19 +68,41 @@ def main():
             "The Arduino connection is managed inside the window itself."
         ),
     )
+    parser.add_argument(
+        "--simulate",
+        action="store_true",
+        help="Run the main window on simulated devices (no hardware needed, no user files)",
+    )
+    config = default_config()
+    parser.add_argument(
+        "--profile",
+        choices=config.profile_names,
+        default=None,
+        help=(
+            "UI profile of the main window "
+            f"(default: {config.get('application.profile', 'expert')} from config.json)"
+        ),
+    )
     args, qt_argv = parser.parse_known_args()
+    if args.simulate:
+        from polarisation_ui.ui.context import simulation_available
+
+        if not simulation_available():
+            parser.error(
+                "--simulate needs the mock devices, which the release wheel leaves out; "
+                "use a source checkout (pip install -e .)"
+            )
     # Qt expects the program name as argv[0]
     qt_argv = [sys.argv[0]] + qt_argv
 
     # Enable fractional DPI scaling so Windows at 125 %/150 % renders correctly.
-    # Must be called before QApplication is constructed.
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
 
-    # Load configuration
-    config = import_config()
-    init_from_config(config)
+    # Configuration (loaded above for the --profile choices)
+    init_from_config(config.data)
+    version = config.get("version", "unknown")
 
     # Initialize debug system
     debug_level_map = {
@@ -83,38 +111,39 @@ def main():
         "error": Debug.DEBUG_ERROR,
         "off": Debug.DEBUG_OFF,
     }
-
-    debug_level_str = config.get("debug", {}).get("level_default", "info")
+    debug_level_str = config.get("debug.level_default", "info")
     debug_level = debug_level_map.get(debug_level_str, Debug.DEBUG_INFO)
 
-    app_name = config.get("application", {}).get("name", "Goniometer Control")
+    app_name = config.get("application.name", "Goniometer Control")
     Debug.init(debug_level=debug_level, app_name=app_name)
 
     # Register global exception handler
     sys.excepthook = Debug.exception_hook
 
-    Debug.info("Starting application...")
+    Debug.info(f"Starting application version {version} with debug level {debug_level_str}...")
 
     # Create QApplication
     app = QApplication(qt_argv)
     app.setApplicationName(app_name)
     app.setQuitOnLastWindowClosed(True)
 
-    # Initialize device manager (not yet connected — connection happens in the window)
-    device_manager = GoniometerDeviceManager(use_mock=False)
-
     if args.debug_only:
-        _run_debug_only(app, device_manager)
+        # Not yet connected — the connection is made inside the dialog
+        _run_debug_only(app, GoniometerDeviceManager(use_mock=False))
     elif args.power_cal:
         _run_power_cal(app)
     else:
-        _run_main(app, device_manager)
+        _run_main(app, profile=args.profile, simulate=args.simulate)
 
 
-def _run_main(app: "QApplication", device_manager: GoniometerDeviceManager) -> None:
-    """Launch the full main window."""
-    main_window = MainWindow(device_manager)
-    main_window.show()
+def _run_main(app: "QApplication", profile: str | None = None, simulate: bool = False) -> None:
+    """Launch the full main window for ``profile`` (on simulated devices with ``simulate``).
+
+    The :class:`Launcher` owns the window so the toolbar can switch the profile at run time.
+    A simulated bench never persists: its mock points must not be restored as a real session.
+    """
+    launcher = Launcher(profile=profile, simulate=simulate, persist=not simulate, parent=app)
+    launcher.start()
     Debug.info("Main window displayed")
     sys.exit(app.exec())
 

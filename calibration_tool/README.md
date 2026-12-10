@@ -115,8 +115,22 @@ regression via `scipy.stats.linregress` and reports:
 - Cross-gain sensitivity ratios and voltage-range overlap/gaps between adjacent gain
   stages
 
+It then analyses the same weighted fit the main app uses for live power conversion
+(`polarisation_ui.core.detector_analysis`): relative residuals (rms, worst, per power
+quintile), curvature, forward-vs-return-pass difference, noise-equivalent power, the
+usable power window per gain (ADC saturation threshold and calibrated range),
+sensitivity ratios, a check for stale stored conversion factors, and a comparison with
+the configured auto-switch windows (`pdtia.gain_auto_switch_power_W`, override with
+`--app-config`).
+
 By default it also renders a 6-panel figure (linear- and log-scale linearity, fit
 residuals, and bar charts for dynamic range, R², and slope per gain stage).
+
+If the profile carries the optional `intensity_control` / `gain_crosscheck` metadata
+blocks (added for the main app's ND-filter intensity source — see the root
+`README.md`'s "Power Calibration" section), the report prints them after the
+per-gain analysis. Profiles without them (older files, or a rotating-polariser-only
+calibration) are unaffected — the fit itself only ever reads `gains.<n>.points`.
 
 ### Usage
 
@@ -125,6 +139,7 @@ cd calibration_tool
 python analyze_detector.py Det_A.json                     # report + interactive plot
 python analyze_detector.py Det_A.json --no-plot            # report only
 python analyze_detector.py Det_A.json --save-plot Det_A_analysis.png
+python analyze_detector.py Det_A.json --app-config ../polarisation_ui/config.json
 ```
 
 ## File Structure
