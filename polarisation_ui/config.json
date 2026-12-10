@@ -78,6 +78,7 @@
   "guide": {
     "enabled": false,
     "frame_width_px": 2,
+    "hint_width_px": 340,
     "targets": {
       "connect": ["arduino_panel.comboPort", "arduino_panel.buttonConnect"],
       "group": ["save_panel.comboGroup"],
@@ -646,6 +647,7 @@
       "combo_encoder_items": ["A – Sample", "B – Detektor", "Beide"]
     },
     "event_log_panel": {},
+    "guide_hint": {},
     "guide_bar": {
       "buttonShow": "Zeigen",
       "buttonShow@tooltip": "Das Bedienelement für diesen Schritt einblenden und den Hinweis dazu anzeigen",

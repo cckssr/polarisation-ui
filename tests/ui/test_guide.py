@@ -7,7 +7,10 @@ import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 
 import pytest
-from PySide6.QtWidgets import QWhatsThis, QWidget
+from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtGui import QPalette
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QWidget
 
 from polarisation_ui.core.guide import ALL_STEPS, STEP_CONNECT, STEP_DARK, GuideStep
 from polarisation_ui.infrastructure.config import AppConfig, load_config
@@ -15,6 +18,7 @@ from polarisation_ui.infrastructure.modules import ModuleRegistry
 from polarisation_ui.pyqt.forms import PYQT_DIR
 from polarisation_ui.ui.guide import GuideFrameEffect
 from polarisation_ui.ui.profile import profile_roots
+from polarisation_ui.ui.widgets.guide_hint import hint_geometry
 from polarisation_ui.ui.widgets.tab_registry import TabRegistry
 from polarisation_ui.ui.windows.main_window import MainWindow
 from tests.ui.conftest import FAST_SIM
@@ -34,12 +38,12 @@ def student(qtbot) -> Iterator[MainWindow]:
     ModuleRegistry.clear()
     win = _student_window(qtbot)
     yield win
-    QWhatsThis.hideText()
     win.close()
     ModuleRegistry.clear()
 
 
 def _framed(win: MainWindow) -> set[str]:
+    QApplication.processEvents()  # the frames follow a step change one event-loop turn later
     return {
         w.objectName()
         for w in win.findChildren(QWidget)
@@ -109,11 +113,82 @@ def test_an_optional_step_offers_skip(qtbot, student: MainWindow) -> None:
     assert bar.ui.valueText.text() == student.config.text("guide_bar.step_zero")
 
 
+def _window_rect(win: MainWindow, widget: QWidget) -> QRect:
+    return QRect(widget.mapTo(win, QPoint(0, 0)), widget.size())
+
+
 def test_show_opens_the_dock_of_the_framed_control(qtbot, student: MainWindow) -> None:
     student.ui.dockControls.hide()
     student.guide.bar.ui.buttonShow.click()
     assert student.ui.dockControls.isVisible()
-    qtbot.wait(20)  # the hint balloon follows once the dock is laid out
+    qtbot.waitUntil(student.guide.hint.isVisible, timeout=1000)  # once the dock is laid out
+
+
+def test_the_hint_opens_beside_a_left_dock_towards_the_middle(qtbot, student: MainWindow) -> None:
+    hint, ui = student.guide.hint, student.ui
+    student.guide.bar.ui.buttonShow.click()
+    qtbot.waitUntil(hint.isVisible, timeout=1000)
+    assert hint.geometry().left() > _window_rect(student, ui.dockControls).right()
+    assert not hint.geometry().intersects(_window_rect(student, ui.dockMeasurement))
+    assert hint.ui.valueTitle.text() == student.config.text("guide_bar.step_connect")
+    assert hint.ui.valueHint.text() == student.config.text("guide_bar.hint_connect")
+
+
+def test_the_hint_opens_left_of_the_right_dock(qtbot, student: MainWindow) -> None:
+    with qtbot.waitSignal(student.ctx.data.frame_ready, timeout=5000):
+        student.ui.arduinoPanel.ui.buttonConnect.click()
+    hint = student.guide.hint
+    student.guide.bar.ui.buttonShow.click()  # the group selector in the right dock
+    qtbot.waitUntil(hint.isVisible, timeout=1000)
+    assert hint.geometry().right() < _window_rect(student, student.ui.dockMeasurement).left()
+
+
+def test_the_hint_has_an_opaque_background(qtbot, student: MainWindow) -> None:
+    hint = student.guide.hint
+    student.guide.bar.ui.buttonShow.click()
+    qtbot.waitUntil(hint.isVisible, timeout=1000)
+    image = hint.grab().toImage()
+    inside = image.pixelColor(image.width() // 2, image.height() - 6)
+    assert inside.alpha() == 255
+    assert inside == hint.palette().color(QPalette.ColorRole.Base)
+
+
+def test_the_hint_closes_at_the_next_click_and_on_a_new_step(qtbot, student: MainWindow) -> None:
+    hint = student.guide.hint
+    student.guide.bar.ui.buttonShow.click()
+    qtbot.waitUntil(hint.isVisible, timeout=1000)
+    QTest.mouseClick(student.ui.tabWidget, Qt.MouseButton.LeftButton)
+    assert not hint.isVisible()
+    student.guide.bar.ui.buttonShow.click()
+    qtbot.waitUntil(hint.isVisible, timeout=1000)
+    with qtbot.waitSignal(student.ctx.data.frame_ready, timeout=5000):
+        student.ctx.connection.connect_port(student.ctx.simulation.port)
+    assert not hint.isVisible()
+
+
+def test_hint_geometry_opens_towards_the_centre_and_stays_inside() -> None:
+    area = QRect(0, 0, 1000, 600)
+    left_column, right_column = QRect(0, 0, 200, 600), QRect(800, 0, 200, 600)
+    target = QRect(20, 100, 150, 30)
+    assert hint_geometry(target, left_column, (300, 80), area) == QRect(208, 74, 300, 80)
+    target = QRect(820, 100, 150, 30)
+    assert hint_geometry(target, right_column, (300, 80), area).right() == 800 - 8 - 1
+    low = QRect(20, 590, 150, 10)
+    assert hint_geometry(low, left_column, (300, 80), area).bottom() <= 600 - 4
+
+
+def test_a_disabled_control_is_not_framed_when_an_enabled_one_is(student: MainWindow) -> None:
+    from polarisation_ui.ui.guide import GuideHighlighter
+
+    button = student.ui.measurementPanel.ui.buttonStart
+    assert not button.isEnabled()
+    highlighter = GuideHighlighter(2)
+    highlighter.set_widgets([button])
+    effect = button.graphicsEffect()
+    assert isinstance(effect, GuideFrameEffect)
+    active = button.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
+    assert effect._color == active  # not the grey of the disabled group
+    highlighter.clear()
 
 
 def test_a_control_hidden_by_the_profile_is_not_framed(qtbot) -> None:

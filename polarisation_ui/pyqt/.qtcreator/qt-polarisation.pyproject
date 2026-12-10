@@ -14,6 +14,7 @@
         "../auto_power_calibration.ui",
         "../event_log_panel.ui",
         "../guide_bar.ui",
+        "../guide_hint.ui",
         "../malus_tab.ui",
         "../brewster_tab.ui",
         "../waveplate_tab.ui",

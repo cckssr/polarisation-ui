@@ -117,6 +117,7 @@ files = [
     "polarisation_ui/pyqt/encoder_debug.ui",
     "polarisation_ui/pyqt/event_log_panel.ui",
     "polarisation_ui/pyqt/guide_bar.ui",
+    "polarisation_ui/pyqt/guide_hint.ui",
     "polarisation_ui/pyqt/kdc_panel.ui",
     "polarisation_ui/pyqt/log_window.ui",
     "polarisation_ui/pyqt/main_window.ui",

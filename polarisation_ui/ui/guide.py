@@ -8,13 +8,14 @@ The :class:`~polarisation_ui.ui.controllers.guide_controller.GuideController` de
 * the controls of the step get a frame and a light tint in the palette's highlight colour
   (:class:`GuideFrameEffect`, a graphics effect: layout and native look stay as they are);
 * *Zeigen* brings the first of them into view (opens its dock, switches to its tab page, scrolls
-  to it) and shows the hint next to it in a "What's this" balloon, which stays until the next
-  click or key press (a tooltip would vanish while the mouse travels to the control).
+  to it) and shows the hint next to it in a ``GuideHint`` note: opaque, opening towards the
+  middle of the window, open until the next click.
 
 Which controls belong to a step is configured in ``guide.targets`` (``"<root>.<objectName>"``
 with the roots of :func:`~polarisation_ui.ui.profile.profile_roots`); the record and finish steps
 add ``guide.tab_targets.<tab_id>`` of the active tab. Controls a profile hides are left out.
-``guide.enabled`` sets the initial state of the toolbar action *Anleitung*.
+``guide.enabled`` sets the initial state of the toolbar action *Anleitung*, ``guide.hint_width_px``
+the width of the note.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import html
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QObject, QPoint, Qt, QTimer, Slot
+from PySide6.QtCore import QObject, Qt, QTimer, Slot
 from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (
     QDockWidget,
@@ -31,7 +32,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QStackedWidget,
     QTabWidget,
-    QWhatsThis,
     QWidget,
 )
 from shiboken6 import isValid
@@ -41,6 +41,7 @@ from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.infrastructure.logging import Debug
 from polarisation_ui.ui.profile import profile_roots
 from polarisation_ui.ui.widgets.guide_bar import GuideBar
+from polarisation_ui.ui.widgets.guide_hint import GuideHint
 
 if TYPE_CHECKING:
     from polarisation_ui.ui.windows.main_window import MainWindow
@@ -115,7 +116,8 @@ class GuideHighlighter:
         self.clear()
         self._widgets = list(widgets)
         for widget in self._widgets:
-            color = widget.palette().color(QPalette.ColorRole.Highlight)
+            # the active group: a disabled control would get the grey of the disabled group
+            color = widget.palette().color(QPalette.ColorGroup.Active, QPalette.ColorRole.Highlight)
             widget.setGraphicsEffect(GuideFrameEffect(color, self._width, widget))  # owns it
 
     def clear(self) -> None:
@@ -126,7 +128,10 @@ class GuideHighlighter:
 
 
 def reveal(widget: QWidget) -> None:
-    """Make ``widget`` reachable: open its dock, switch to its tab page, scroll to it."""
+    """Make ``widget`` reachable: open its dock, switch to its tab page, scroll to it.
+
+    Call :func:`scroll_to` again once a newly opened dock has been laid out.
+    """
     child: QWidget | None = widget
     while child is not None:
         parent = child.parentWidget()
@@ -140,6 +145,11 @@ def reveal(widget: QWidget) -> None:
             if tabs.isTabEnabled(index) and tabs.isTabVisible(index):
                 tabs.setCurrentIndex(index)
         child = parent
+    scroll_to(widget)
+
+
+def scroll_to(widget: QWidget) -> None:
+    """Scroll every scroll area around ``widget`` so it is in view."""
     child = widget.parentWidget()
     while child is not None:
         if isinstance(child, QScrollArea):
@@ -161,6 +171,7 @@ class StudentGuide(QObject):
         self.controller = window.ctx.guide
         self.bar = GuideBar(self._cfg)
         window.ui.statusBar.addWidget(self.bar, 1)
+        self.hint = GuideHint(window)
         self._highlighter = GuideHighlighter(float(self._cfg.get("guide.frame_width_px", 2)))
         self._reported: set[str] = set()
         self._enabled = False
@@ -198,6 +209,7 @@ class StudentGuide(QObject):
         """Show or hide the guide; showing it again asks for skipped steps again."""
         self._enabled = enabled
         if not enabled:
+            self.hint.hide()
             self.bar.hide()
             self._highlighter.clear()
             return
@@ -246,6 +258,7 @@ class StudentGuide(QObject):
 
     @Slot(object)
     def _show_step(self, step: GuideStep) -> None:
+        self.hint.hide()  # it describes the previous step
         if not self._enabled:
             return
         cfg = self._cfg
@@ -256,7 +269,13 @@ class StudentGuide(QObject):
         text = self._text("step", step)
         tooltip = self._tooltip(text, self._text("hint", step))
         self.bar.set_step(counter, text, tooltip, step.optional)
-        self._highlighter.set_widgets(self._targets(step))
+        # once every slot of this change ran (a tab enables its buttons when a run starts)
+        QTimer.singleShot(0, self, self._frame_targets)
+
+    @Slot()
+    def _frame_targets(self) -> None:
+        if self._enabled:
+            self._highlighter.set_widgets(self._targets(self.controller.step))
 
     @staticmethod
     def _tooltip(text: str, hint: str) -> str:
@@ -272,11 +291,13 @@ class StudentGuide(QObject):
         target = next((w for w in widgets if w.isEnabled()), widgets[0])
         reveal(target)
         step = self.controller.step
-        tooltip = self._tooltip(self._text("step", step), self._text("hint", step))
-        # after the dock/tab change has been laid out, so the position is right
-        QTimer.singleShot(0, lambda: self._point_at(target, tooltip))
+        title, hint = self._text("step", step), self._text("hint", step)
+        # after the dock/tab change has been laid out, so scrolling and the position are right
+        QTimer.singleShot(0, self, lambda: self._point_at(target, title, hint))
 
-    @staticmethod
-    def _point_at(target: QWidget, tooltip: str) -> None:
-        if isValid(target) and target.isVisible():
-            QWhatsThis.showText(target.mapToGlobal(QPoint(0, target.height())), tooltip, target)
+    def _point_at(self, target: QWidget, title: str, hint: str) -> None:
+        if not (isValid(target) and target.isVisible()):
+            return
+        scroll_to(target)
+        width = int(self._cfg.get("guide.hint_width_px", 340))
+        self.hint.show_beside(target, title, hint, width)
