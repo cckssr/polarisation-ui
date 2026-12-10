@@ -19,9 +19,9 @@ Hardware surface (fixed — no sensors beyond these are planned):
 
 `calibration_tool/` is a sibling PySide6 app using a KDC101 reference stage to calibrate AS5048A eccentricity/ellipticity errors.
 
-## Phased overhaul in progress
+## Architecture blueprint
 
-A broad SCPI redesign + UI abstraction is rolling out in phases. Phase tracking lives in the plan file at `~/.claude/plans/analyse-the-current-state-swift-cocoa.md` — `ARCHITECTURE.md` is a project-agnostic architectural blueprint (deliberately reusable elsewhere) and does not track phase status. Items marked **(planned Phase N)** below do not yet exist — do not reference them as implemented code.
+The SCPI redesign and the Designer-based UI overhaul are complete; there is no open phase plan. `ARCHITECTURE.md` is a project-agnostic architectural blueprint (deliberately reusable elsewhere) and does not track project status.
 
 ## Architecture
 
@@ -230,8 +230,8 @@ Keep main context lean so Pro-plan rate limits go further:
 - **Never re-read a file you just edited** — the harness tracks state; re-reading only burns cache.
 - **Do not generate report / summary `.md` files** unless the user explicitly asks. Work from conversation context.
 - Use absolute paths; use `TodoWrite` for multi-step tasks; keep inter-tool narration short.
-- **Remind the user to `/clear` or start a new conversation** at the end of a completed task or when the conversation grows long — this drops cache tokens and keeps the next session fast and cheap. Natural boundaries: end of each phase in the plan file, after a commit, after a long debugging session.
-- After any phase that changes public APIs or the SCPI tree, run `/update-docs` **(planned Phase 7)** before moving on.
+- **Remind the user to `/clear` or start a new conversation** at the end of a completed task or when the conversation grows long — this drops cache tokens and keeps the next session fast and cheap. Natural boundaries: end of each phase of a plan, after a commit, after a long debugging session.
+- After any phase that changes public APIs or the SCPI tree, update `README.md`, `docs/scpi-reference.md` and this file in the same phase.
 
 ## Testing Conventions
 
@@ -256,7 +256,7 @@ Keep main context lean so Pro-plan rate limits go further:
 3. Surface via `DataController` signals or a dedicated controller method.
 4. Consume from the owning `PlotTabBase` subclass or existing widget.
 5. Add tests alongside: core → pure unit; infrastructure → against `MockArduino`; ui → with `QTest`.
-6. Run `/update-docs` (Phase 7+) if the change touches public APIs or SCPI.
+6. Update `README.md`, `docs/scpi-reference.md` and this file if the change touches public APIs or SCPI.
 
 ## Naming Conventions
 
