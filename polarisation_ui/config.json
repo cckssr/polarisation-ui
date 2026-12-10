@@ -1,5 +1,5 @@
 {
-  "version": "1.1.6",
+  "version": "1.2.0",
   "description": "Zentrale Konfigurationsdatei für die Polarisation-Anwendung. Stellt Konstanten und Standardwerte für die gesamte Anwendung bereit.",
   "application": {
     "name": "Polarisation UI",
@@ -12,15 +12,36 @@
   },
   "connection": {
     "max_retry_attempts": 10,
-    "backoff_delays_ms": [1000, 2000, 4000, 8000, 15000]
+    "backoff_delays_ms": [
+      1000,
+      2000,
+      4000,
+      8000,
+      15000
+    ]
   },
   "pdtia": {
-    "device_ids": ["E20057", "E83569"],
+    "device_ids": [
+      "E20057",
+      "E83569"
+    ],
     "gain_auto_switch_power_W": {
-      "1": { "min": 8.0e-5, "max": 1.0 },
-      "2": { "min": 8.0e-6, "max": 1.2e-4 },
-      "3": { "min": 8.0e-7, "max": 1.2e-5 },
-      "4": { "min": 0.0, "max": 1.2e-6 }
+      "1": {
+        "min": 0.000080,
+        "max": 1.0
+      },
+      "2": {
+        "min": 0.0000080,
+        "max": 0.00012
+      },
+      "3": {
+        "min": 8.0E-7,
+        "max": 0.000012
+      },
+      "4": {
+        "min": 0.0,
+        "max": 0.0000012
+      }
     }
   },
   "plot": {
@@ -597,7 +618,11 @@
       "tab_title_ads": "ADS1220",
       "tab_title_raw_stream": "Raw Stream",
       "tab_title_self_test": "Selbsttest",
-      "combo_encoder_items": ["A – Sample", "B – Detektor", "Beide"]
+      "combo_encoder_items": [
+        "A – Sample",
+        "B – Detektor",
+        "Beide"
+      ]
     },
     "event_log_panel": {},
     "log_window": {
@@ -1286,11 +1311,17 @@
     }
   },
   "profiles": {
-    "expert": { "name": "Experte" },
+    "expert": {
+      "name": "Experte"
+    },
     "student": {
       "name": "Praktikum",
-      "closed_docks": ["dockEventLog"],
-      "hidden_tabs": ["power_drift"],
+      "closed_docks": [
+        "dockEventLog"
+      ],
+      "hidden_tabs": [
+        "power_drift"
+      ],
       "hidden_widgets": {
         "main_window": [
           "actionEncoderDebug",
@@ -1303,13 +1334,23 @@
           "checkPdtiaAverage",
           "spinPdtiaAverages"
         ],
-        "sample_stage_panel": ["checkAverage", "spinAverages"],
-        "detector_stage_panel": ["checkAverage", "spinAverages"]
+        "sample_stage_panel": [
+          "checkAverage",
+          "spinAverages"
+        ],
+        "detector_stage_panel": [
+          "checkAverage",
+          "spinAverages"
+        ]
       },
       "overrides": {
         "ui": {
-          "main_window": { "self@title": "Polarisation-UI – Praktikum" },
-          "kdc_panel": { "self": "Motorisierter Polarisator" }
+          "main_window": {
+            "self@title": "Polarisation-UI – Praktikum"
+          },
+          "kdc_panel": {
+            "self": "Motorisierter Polarisator"
+          }
         }
       }
     }
