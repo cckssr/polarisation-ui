@@ -1231,11 +1231,10 @@
     "expert": { "name": "Experte" },
     "student": {
       "name": "Praktikum",
+      "closed_docks": ["dockEventLog"],
       "hidden_tabs": ["power_drift"],
       "hidden_widgets": {
         "main_window": [
-          "dockEventLog",
-          "actionToggleEventLog",
           "actionEncoderDebug",
           "actionPowerCalibration",
           "actionAutoPowerCalibration"

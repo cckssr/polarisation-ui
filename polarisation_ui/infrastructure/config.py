@@ -28,7 +28,8 @@ class AppConfig:
     """Read-only view on the parsed config.json with dotted-path access.
 
     ``profile`` names the entry of the ``profiles`` section that is active: its ``overrides``
-    are already merged into the data, ``hidden_tabs`` / ``hidden_widgets`` are read by the UI.
+    are already merged into the data, ``hidden_tabs`` / ``hidden_widgets`` / ``closed_docks`` are
+    read by the UI.
     """
 
     def __init__(self, data: dict[str, Any], profile: str = DEFAULT_PROFILE) -> None:
@@ -89,6 +90,10 @@ class AppConfig:
     def hidden_tabs(self) -> list[str]:
         """Tab ids the active profile leaves out."""
         return list(self.get(f"profiles.{self.profile}.hidden_tabs", []))
+
+    def closed_docks(self) -> list[str]:
+        """Main-window docks the active profile closes at startup (they can still be opened)."""
+        return list(self.get(f"profiles.{self.profile}.closed_docks", []))
 
     def hidden_widgets(self) -> dict[str, list[str]]:
         """Designer object names the active profile hides, per root (a panel or a tab id)."""

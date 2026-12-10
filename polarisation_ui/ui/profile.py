@@ -4,6 +4,7 @@ The renamed texts of a profile are plain ``ui`` overrides merged by ``load_confi
 only hides things. Widgets and toolbar actions are addressed by Designer object name below a
 *root*: the main window, one of the dock panels (``arduino_panel``, ``detector_panel`` ...) or a
 tab id (``malus``). Tabs listed in ``hidden_tabs`` are never instantiated (see ``TabHost``).
+Docks listed in ``closed_docks`` only start closed: the user can open them again.
 """
 
 from __future__ import annotations
@@ -102,6 +103,13 @@ def apply_profile(window: MainWindow) -> list[str]:
             else:
                 Debug.warning(f"profile {cfg.profile!r}: no widget {name!r} in {root_name!r}")
                 missing.append(f"{root_name}.{name}")
+    for name in cfg.closed_docks():
+        dock = window.findChild(QDockWidget, name)
+        if dock is None:
+            Debug.warning(f"profile {cfg.profile!r}: no dock {name!r} to close")
+            missing.append(f"closed_docks.{name}")
+        else:
+            dock.hide()  # wins over the saved layout; the toggle actions stay available
     return missing
 
 

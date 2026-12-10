@@ -14,8 +14,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QSettings, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QCloseEvent, QShowEvent
-from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QWidget
+from PySide6.QtGui import QAction, QCloseEvent, QShowEvent
+from PySide6.QtWidgets import QDockWidget, QFileDialog, QMainWindow, QMessageBox, QWidget
 
 from polarisation_ui.core.detector import DETECTOR_PDTIA, DETECTOR_PM400
 from polarisation_ui.core.models import AcquisitionSettings
@@ -121,9 +121,8 @@ class MainWindow(QMainWindow):
         self._publish_initial_state()
         if persist:
             self._restore_layout()
-        apply_profile(
-            self
-        )  # after the restore: the profile's hidden widgets win over a saved layout
+        apply_profile(self)  # after the restore: the profile wins over a saved layout
+        self._sync_dock_actions()
         self._connect_profile_switch()
         if persist:
             # Defer until the event loop runs so the window is shown before any modal dialog
@@ -139,11 +138,7 @@ class MainWindow(QMainWindow):
     def _setup_docks(self) -> None:
         """Side docks never scroll horizontally; each has a toggle action wired both ways."""
         ui = self.ui
-        for dock, action in (
-            (ui.dockControls, ui.actionToggleControls),
-            (ui.dockMeasurement, ui.actionToggleMeasurement),
-            (ui.dockEventLog, ui.actionToggleEventLog),
-        ):
+        for dock, action in self._dock_actions():
             action.toggled.connect(dock.setVisible)
             dock.visibilityChanged.connect(action.setChecked)
         self.resizeDocks([ui.dockControls, ui.dockMeasurement], [1, 300], Qt.Orientation.Horizontal)
@@ -167,12 +162,18 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
         if state is not None:
             self.restoreState(state)
-        ui = self.ui  # a dock hidden by the restored state may not have announced it
-        for dock, action in (
+
+    def _dock_actions(self) -> tuple[tuple[QDockWidget, QAction], ...]:
+        ui = self.ui
+        return (
             (ui.dockControls, ui.actionToggleControls),
             (ui.dockMeasurement, ui.actionToggleMeasurement),
             (ui.dockEventLog, ui.actionToggleEventLog),
-        ):
+        )
+
+    def _sync_dock_actions(self) -> None:
+        """A dock hidden before the window is shown (layout, profile) may not have announced it."""
+        for dock, action in self._dock_actions():
             action.setChecked(not dock.isHidden())
 
     def _save_layout(self) -> None:

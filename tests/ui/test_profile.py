@@ -81,15 +81,34 @@ def test_the_student_window_lacks_the_button_that_opens_the_calibration(student)
     assert not student.ui.detectorPanel.ui.buttonOpenCalibration.isVisible()
 
 
-def test_the_student_window_offers_no_way_back_to_the_hidden_event_log(student) -> None:
+def test_the_student_window_starts_with_the_event_log_closed_but_can_open_it(student) -> None:
     ui = student.ui
     assert ui.dockEventLog.isHidden()
-    assert not ui.actionToggleEventLog.isVisible()
-    assert not ui.dockEventLog.toggleViewAction().isVisible()
-    menu = student.createPopupMenu()
-    assert all(
-        not a.isVisible() for a in menu.actions() if a.text() == ui.dockEventLog.windowTitle()
+    assert ui.actionToggleEventLog.isVisible()
+    assert not ui.actionToggleEventLog.isChecked()
+
+    ui.actionToggleEventLog.setChecked(True)
+    assert not ui.dockEventLog.isHidden()
+
+
+def test_a_closed_dock_wins_over_a_layout_that_left_it_open(student) -> None:
+    student.ui.dockEventLog.show()  # as a restored layout would
+    assert apply_profile(student) == []
+    assert student.ui.dockEventLog.isHidden()
+
+
+def test_a_profile_hiding_a_dock_drops_it_from_the_context_menu(student) -> None:
+    dock = student.ui.dockEventLog
+    student.config.data["profiles"]["student"]["hidden_widgets"]["main_window"].append(
+        "dockEventLog"
     )
+    try:
+        apply_profile(student)
+        assert not dock.toggleViewAction().isVisible()
+    finally:
+        student.config.data["profiles"]["student"]["hidden_widgets"]["main_window"].remove(
+            "dockEventLog"
+        )
 
 
 def test_the_expert_window_keeps_everything(window) -> None:
