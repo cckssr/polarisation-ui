@@ -55,6 +55,13 @@ jobs:
       - name: Run tests with coverage
         run: pytest --cov=polarisation_ui --cov-report=term-missing
 
+      - name: Install calibration-tool dependencies
+        run: pip install -r calibration_tool/requirements.txt
+
+      - name: Run calibration-tool tests
+        working-directory: calibration_tool
+        run: pytest tests/
+
       - name: Summary
         if: always()
         run: |
