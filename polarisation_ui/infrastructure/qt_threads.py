@@ -59,7 +59,7 @@ def _msg(key: str, **fmt: object) -> str:
     return default_config().message(f"workers.{key}", **fmt)
 
 
-def _actuator_name(actuator: IntensityActuator) -> str:
+def _actuator_name(actuator: "IntensityActuator") -> str:
     """Display name of an intensity actuator, by its ``kind``."""
     return _msg(f"actuator_{actuator.kind}")
 
