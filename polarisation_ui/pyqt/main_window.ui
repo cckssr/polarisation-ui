@@ -65,6 +65,7 @@
    <addaction name="actionToggleEventLog"/>
    <addaction name="actionFullScreen"/>
    <addaction name="separator"/>
+   <addaction name="actionGuide"/>
    <addaction name="actionSwitchProfile"/>
   </widget>
   <widget class="QDockWidget" name="dockControls">
@@ -372,6 +373,17 @@
    </property>
    <property name="shortcut">
     <string>F11</string>
+   </property>
+  </action>
+  <action name="actionGuide">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Anleitung</string>
+   </property>
+   <property name="toolTip">
+    <string>Schritt-für-Schritt-Anleitung in der Statusleiste ein- oder ausblenden; die Bedienelemente des aktuellen Schritts werden farbig hervorgehoben</string>
    </property>
   </action>
   <action name="actionSwitchProfile">

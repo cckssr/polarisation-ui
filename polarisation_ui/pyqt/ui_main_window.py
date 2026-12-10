@@ -100,6 +100,9 @@ class Ui_MainWindow(object):
         self.actionFullScreen = QAction(MainWindow)
         self.actionFullScreen.setObjectName("actionFullScreen")
         self.actionFullScreen.setCheckable(True)
+        self.actionGuide = QAction(MainWindow)
+        self.actionGuide.setObjectName("actionGuide")
+        self.actionGuide.setCheckable(True)
         self.actionSwitchProfile = QAction(MainWindow)
         self.actionSwitchProfile.setObjectName("actionSwitchProfile")
         self.centralwidget = QWidget(MainWindow)
@@ -262,6 +265,7 @@ class Ui_MainWindow(object):
         self.toolBar.addAction(self.actionToggleEventLog)
         self.toolBar.addAction(self.actionFullScreen)
         self.toolBar.addSeparator()
+        self.toolBar.addAction(self.actionGuide)
         self.toolBar.addAction(self.actionSwitchProfile)
 
         self.retranslateUi(MainWindow)
@@ -375,6 +379,16 @@ class Ui_MainWindow(object):
         # if QT_CONFIG(shortcut)
         self.actionFullScreen.setShortcut(QCoreApplication.translate("MainWindow", "F11", None))
         # endif // QT_CONFIG(shortcut)
+        self.actionGuide.setText(QCoreApplication.translate("MainWindow", "Anleitung", None))
+        # if QT_CONFIG(tooltip)
+        self.actionGuide.setToolTip(
+            QCoreApplication.translate(
+                "MainWindow",
+                "Schritt-f\u00fcr-Schritt-Anleitung in der Statusleiste ein- oder ausblenden; die Bedienelemente des aktuellen Schritts werden farbig hervorgehoben",
+                None,
+            )
+        )
+        # endif // QT_CONFIG(tooltip)
         self.actionSwitchProfile.setText(
             QCoreApplication.translate("MainWindow", "Profil wechseln", None)
         )

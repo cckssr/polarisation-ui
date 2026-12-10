@@ -38,6 +38,7 @@ class MeasurementController(QObject):
     suffix_changed = Signal(str)
     prefix_locked_changed = Signal(bool)  # group + team are frozen after the first save
     acq_settings_replaced = Signal(object)  # AcquisitionSettings set by a dialog or a restore
+    saved = Signal(str)  # path of a completed export
     persist_requested = Signal()
 
     def __init__(
@@ -216,6 +217,7 @@ class MeasurementController(QObject):
             active_detector=DETECTOR_PM400 if self._data.is_pm400_active else DETECTOR_PDTIA,
         )
         self._status.success(self._cfg.message("save.saved", count=len(export.rows), path=path))
+        self.saved.emit(str(path))
         if not self._prefix_locked:
             self._prefix_locked = True
             self.prefix_locked_changed.emit(True)

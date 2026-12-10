@@ -1,12 +1,10 @@
 """Main window of the Goniometer Polarisation UI.
 
-A thin shell around the Designer form ``main_window.ui``: toolbar, a left dock with the device
-panels, a right dock with the readout / measurement / save panels, a bottom dock with the event
-log and the experiment tabs in the central ``QTabWidget``. It builds the :class:`AppContext`
-(controllers), maps controller signals to panel setters and panel signals to controller slots,
-persists the window layout and opens the auxiliary windows. Device handling and business logic
-live in ``polarisation_ui/ui/controllers/``, widget-specific mapping in
-``polarisation_ui/ui/widgets/panels/``.
+A thin shell around the Designer form ``main_window.ui``: toolbar, docks (device panels left;
+readout, measurement and save right; event log below), experiment tabs in the central
+``QTabWidget`` and the student guide in the status bar (:mod:`polarisation_ui.ui.guide`). It
+builds the :class:`AppContext`, wires controllers and panels, persists the layout and opens the
+auxiliary windows. Logic lives in ``ui/controllers/``, widget mapping in ``ui/widgets/panels/``.
 """
 
 from __future__ import annotations
@@ -34,6 +32,7 @@ from polarisation_ui.ui.controllers.status import (
     ROW_DETECTOR_STAGE,
     ROW_SAMPLE,
 )
+from polarisation_ui.ui.guide import StudentGuide
 from polarisation_ui.ui.i18n import apply_strings
 from polarisation_ui.ui.profile import apply_profile, next_profile
 from polarisation_ui.ui.widgets.tab_host import TabHost
@@ -123,6 +122,7 @@ class MainWindow(QMainWindow):
             self._restore_layout()
         apply_profile(self)  # after the restore: the profile wins over a saved layout
         self._sync_dock_actions()
+        self.guide = StudentGuide(self)  # after the profile: hidden controls are not pointed at
         self._connect_profile_switch()
         if persist:
             # Defer until the event loop runs so the window is shown before any modal dialog

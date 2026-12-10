@@ -47,6 +47,7 @@ class ConnectionController(QObject):
     lost = Signal()
     ports_changed = Signal(list)  # list[str]
     zero_failed = Signal(str, str)  # dialog title, text
+    zeroed = Signal(str)  # "sample" or "detector": that encoder was zeroed successfully
     persist_requested = Signal()
 
     def __init__(
@@ -279,6 +280,7 @@ class ConnectionController(QObject):
         if self.device_manager.zero_sample_encoder():
             self._status.success(self._m("zero_sample_ok"))
             Debug.info("Sample encoder zeroed")
+            self.zeroed.emit("sample")
             return True
         self._status.error(self._m("zero_sample_failed"))
         self.zero_failed.emit(self._m("zero_failed_title"), self._m("zero_sample_failed_text"))
@@ -300,6 +302,7 @@ class ConnectionController(QObject):
             self.persist_requested.emit()
             self._status.success(self._m(f"{key}_ok"))
             Debug.info(f"Detector encoder zeroed (offset={offset_deg:g}°)")
+            self.zeroed.emit("detector")
             return True
         self._status.error(self._m(f"{key}_failed"))
         self.zero_failed.emit(self._m("zero_failed_title"), self._m(f"{key}_failed_text"))

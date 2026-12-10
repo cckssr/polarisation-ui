@@ -138,6 +138,8 @@ polarisation-ui --debug-only
 
 The main window has the device panels (Arduino, sample and detector stage, KDC101, detector PD-TIA/PM400) in the left dock, the live readouts with the gain buttons, measurement control and saving in the right dock, the experiment tabs in the centre and the event log at the bottom. Docks can be collapsed from the toolbar; the layout is remembered per profile, F11 toggles full screen. The toolbar switches between the `Experte` and `Praktikum` profiles at run time (devices are reconnected). Select the serial port of the Arduino Nano ESP32 in the Arduino panel and click Verbinden; the default baud rate is 115200.
 
+**Student guide (Anleitung).** The toolbar action _Anleitung_ shows a step-by-step guide in the status bar: connect the Arduino, choose the group, select the photodetector, tare the dark current, zero the stages, start, record points in the experiment tab, stop and save. The controls of the current step get a frame and a light tint in the system highlight colour, so it is clear where to click; _Zeigen_ opens the dock or tab page of that control, scrolls to it and shows a longer hint next to it, and _Überspringen_ skips the optional setup steps (detector, dark current, zero). The guide follows the application state, so it never blocks anything; a status message covers it for a few seconds. It is on in the `Praktikum` profile and off in `Experte` (`guide.enabled`).
+
 ### Hardware-Free Testing (Developer Mode)
 
 Run the mock Arduino simulator in one terminal:
@@ -187,8 +189,10 @@ The application is configured via `polarisation_ui/config.json`. German UI strin
 | `acquisition.sample_stage_inverted` | bool   | `true`                            | Invert Encoder A direction                              |
 | `acquisition.spike_filter_enabled`  | bool   | `false`                           | Drop readings that jump more than `spike_max_delta_deg` |
 | `save.base_folder`                  | string | `"Polarisation"`                  | Root export folder name                                 |
+| `save.weekday_names`                | list   | `["Mo", "Di", …, "So"]`           | Weekday prefix of the group folder (Monday to Sunday)   |
+| `guide.enabled`                     | bool   | `false` (`true` for `student`)    | Show the student guide at startup                       |
 
-Further sections: `ui.<form>` holds the German texts of every Designer form by object name, `messages.<area>` the status and error texts, `profiles.<name>` the tabs and widgets a profile hides (`hidden_tabs`, `hidden_widgets`), the docks it closes at startup but keeps available (`closed_docks`) plus text `overrides`, and `plot_colors` the curve colours (plot backgrounds follow the system light/dark palette). After editing texts, run `polarisation_ui/pyqt/pyuic.sh` so the Designer forms show them too.
+Further sections: `ui.<form>` holds the German texts of every Designer form by object name, `messages.<area>` the status and error texts, `guide.targets` / `guide.tab_targets` the controls each guide step frames (`"<root>.<objectName>"`, texts in `ui.guide_bar`), `profiles.<name>` the tabs and widgets a profile hides (`hidden_tabs`, `hidden_widgets`), the docks it closes at startup but keeps available (`closed_docks`) plus text `overrides`, and `plot_colors` the curve colours (plot backgrounds follow the system light/dark palette). After editing texts, run `polarisation_ui/pyqt/pyuic.sh` so the Designer forms show them too.
 
 **Design check without hardware or devices:** `python -m polarisation_ui.pyqt.preview <form> --watch` shows a Designer form with the configured texts (no argument: choose the form in a dialog) and reloads it when the `.ui` file or `config.json` is saved. It needs only PySide6 and loads nothing from the infrastructure layer. Qt Creator opens `pyproject.toml` as a Python project (`[tool.pyside6-project]`); _Run_ starts this preview. Add new forms to that file list.
 

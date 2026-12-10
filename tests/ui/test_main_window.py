@@ -902,6 +902,8 @@ CHECKED_SOURCES = [
     UI_DIR / "common" / "session_prompts.py",
     UI_DIR / "context.py",
     UI_DIR / "widgets" / "tab_host.py",
+    UI_DIR / "guide.py",
+    UI_DIR / "widgets" / "guide_bar.py",
     *PANEL_SOURCES,
     *sorted((UI_DIR / "controllers").glob("*.py")),
     INFRA_DIR / "qt_threads.py",

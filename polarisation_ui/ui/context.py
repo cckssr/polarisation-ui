@@ -18,6 +18,7 @@ from polarisation_ui.infrastructure.session_state import SESSION_STATE_PATH
 from polarisation_ui.ui.controllers.connection_controller import ConnectionController
 from polarisation_ui.ui.controllers.data_controller import DataController
 from polarisation_ui.ui.controllers.detector_controller import DetectorController
+from polarisation_ui.ui.controllers.guide_controller import GuideController
 from polarisation_ui.ui.controllers.kdc_controller import KdcController
 from polarisation_ui.ui.controllers.measurement_controller import MeasurementController
 from polarisation_ui.ui.controllers.pm400_controller import PM400Controller
@@ -56,6 +57,7 @@ class AppContext:
     pm400: PM400Controller
     measurement: MeasurementController
     session: SessionController
+    guide: GuideController
     simulation: SimulatedBench | None = None
     _scratch: tempfile.TemporaryDirectory[str] | None = None
 
@@ -125,6 +127,7 @@ class AppContext:
             journal_base=journal_base,
             parent=parent,
         )
+        guide = GuideController(connection, detector, measurement, data, parent=parent)
         return cls(
             config=config,
             status=status,
@@ -135,6 +138,7 @@ class AppContext:
             pm400=pm400,
             measurement=measurement,
             session=session,
+            guide=guide,
             simulation=bench,
             _scratch=scratch,
         )

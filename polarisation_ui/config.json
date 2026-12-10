@@ -75,6 +75,39 @@
     "default_filename_hint": "messung",
     "weekday_names": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
   },
+  "guide": {
+    "enabled": false,
+    "frame_width_px": 2,
+    "targets": {
+      "connect": ["arduino_panel.comboPort", "arduino_panel.buttonConnect"],
+      "group": ["save_panel.comboGroup"],
+      "detector": ["detector_panel.comboPdtiaId"],
+      "dark": ["detector_panel.buttonDarkTare"],
+      "zero": [
+        "sample_stage_panel.buttonZero",
+        "detector_stage_panel.buttonZero"
+      ],
+      "start": ["measurement_panel.buttonStart"],
+      "record": [],
+      "finish": ["measurement_panel.buttonStop"],
+      "save": ["save_panel.buttonSave"],
+      "done": ["measurement_panel.buttonReset"]
+    },
+    "tab_targets": {
+      "malus": ["malus.buttonAdd", "malus.buttonStartSweep"],
+      "brewster": ["brewster.groupPolarisation", "brewster.buttonSaveMax"],
+      "waveplate": [
+        "waveplate.checkWaveplatePlaced",
+        "waveplate.buttonStartSweep"
+      ],
+      "ellipsometry": [
+        "ellipsometry.buttonSetAoiZero",
+        "ellipsometry.buttonStartSweep",
+        "ellipsometry.buttonAcceptPoint"
+      ],
+      "power_drift": ["measurement_panel.buttonStop"]
+    }
+  },
   "display_format": {
     "angle_dp": 2,
     "voltage_dp": 4,
@@ -613,6 +646,44 @@
       "combo_encoder_items": ["A – Sample", "B – Detektor", "Beide"]
     },
     "event_log_panel": {},
+    "guide_bar": {
+      "buttonShow": "Zeigen",
+      "buttonShow@tooltip": "Das Bedienelement für diesen Schritt einblenden und den Hinweis dazu anzeigen",
+      "buttonSkip": "Überspringen",
+      "buttonSkip@tooltip": "Diesen optionalen Schritt überspringen",
+      "text_step": "Schritt {number}/{total}:",
+      "text_done": "Fertig:",
+      "step_connect": "Arduino-Port wählen und „Verbinden“ klicken",
+      "hint_connect": "Links unter „Arduino-Verbindung“ den seriellen Port des Arduino wählen (mit „...“ wird die Liste aktualisiert) und „Verbinden“ klicken. Sobald Winkel und Detektorsignal ankommen, leuchten die Status-LEDs grün.",
+      "step_group": "Gruppenbuchstaben unter „Speicherung“ wählen",
+      "hint_group": "Rechts unter „Speicherung“ den Buchstaben der Praktikumsgruppe wählen und bei Bedarf eine Team-Bezeichnung eintragen. Erst danach lassen sich die Experiment-Tabs bedienen; Ordner- und Dateiname werden daraus gebildet.",
+      "step_detector": "Photodetektor unter „Detektor“ auswählen",
+      "hint_detector": "Links unter „Detektor“ den verwendeten Photodetektor wählen (Bezeichnung auf dem Gehäuse). Gibt es ein passendes Kalibrierungsprofil, wird es automatisch geladen und die Leistung zusätzlich in µW angezeigt.",
+      "step_dark": "Detektor abdecken und „Dunkelstrom nullen“ klicken",
+      "hint_dark": "Laser blockieren oder den Detektor vollständig abdecken, dann „Dunkelstrom nullen“ klicken. Der gemessene Offset wird von allen folgenden Messwerten abgezogen.",
+      "step_zero": "Rotationsstages ausrichten und Nullpunkt setzen",
+      "hint_zero": "Probe und Detektorarm in die Referenzstellung bringen und bei beiden Rotationsstages „Nullpunkt-Kalibrierung“ klicken. Die Winkelanzeige unter „Messwerte“ zeigt danach 0°.",
+      "step_start": "Experiment-Tab wählen und „Start“ klicken",
+      "hint_start": "Oben den Tab des Experiments wählen (z. B. Malus oder Brewster) und rechts unter „Messung“ auf „Start“ klicken. Erst dann lassen sich Messpunkte aufnehmen.",
+      "step_record": "Ersten Messpunkt im Experiment-Tab aufnehmen",
+      "hint_record": "Den Aufbau einstellen und den aktuellen Messwert im Experiment-Tab als Punkt speichern.",
+      "step_record_malus": "Analysatorwinkel einstellen und „Punkt hinzufügen“ klicken",
+      "hint_record_malus": "Polarisatorwinkel θ_P eintragen, den Analysator drehen, den abgelesenen Winkel θ_A eintragen und „Punkt hinzufügen“ klicken. Mit dem motorisierten Polarisator alternativ „Polarisator eingesetzt“ anhaken und „Scan starten“.",
+      "step_record_brewster": "Polarisation wählen, Maximum suchen und „Maximum speichern“ klicken",
+      "hint_record_brewster": "p oder s wählen und die Probe auf den gewünschten Winkel drehen. Den Detektorarm langsam durch den reflektierten Strahl schwenken und „Maximum speichern“ klicken („Aktuell speichern“ übernimmt den Live-Wert).",
+      "step_record_waveplate": "Verzögerungsplatte einsetzen, bestätigen und „Scan starten“ klicken",
+      "hint_record_waveplate": "Typ der Verzögerungsplatte wählen, die Platte in den Strahlengang setzen, „Verzögerungsplatte eingesetzt“ anhaken und „Scan starten“ klicken.",
+      "step_record_ellipsometry": "AOI-Nullpunkt setzen, Analysator-Scan starten und Fit in die Serie übernehmen",
+      "hint_record_ellipsometry": "Im Geradeausstrahl „AOI-Nullpunkt setzen“. Dann Probe und Detektorarm auf den Einfallswinkel stellen, „Analysator eingesetzt“ anhaken und „Scan starten“ (oder Punkte manuell hinzufügen). Das Fit-Ergebnis mit „In Serie übernehmen“ speichern.",
+      "step_record_power_drift": "Laser-Drift wird aufgezeichnet – zum Beenden „Stop“ klicken",
+      "hint_record_power_drift": "Die Intensität wird laufend aufgezeichnet. Der Laser sollte mindestens 30 Minuten vor der Messung eingeschaltet werden.",
+      "step_finish": "Weitere Messpunkte aufnehmen, danach „Stop“ klicken",
+      "hint_finish": "Messpunkte über den gesamten Winkelbereich aufnehmen; falsche Punkte lassen sich im Tab löschen. Ist die Messreihe vollständig, rechts unter „Messung“ auf „Stop“ klicken.",
+      "step_save": "Messdaten mit „Speichern“ sichern",
+      "hint_save": "Rechts unter „Speicherung“ auf „Speichern“ klicken. Der Ordner wird aus Wochentag, Gruppe und Team gebildet. Mit „Start“ lässt sich die Messreihe vorher noch fortsetzen.",
+      "step_done": "Messreihe gespeichert – „Reset“ für eine neue Messreihe oder anderes Experiment wählen",
+      "hint_done": "Die Daten liegen im angezeigten Ordner. „Reset“ verwirft die Messpunkte für eine neue Messreihe; mit einem anderen Experiment-Tab geht es bei „Start“ weiter."
+    },
     "log_window": {
       "self@title": "Log-Ausgabe"
     },
@@ -642,6 +713,8 @@
       "actionToggleEventLog@tooltip": "Ereignisprotokoll ein- oder ausblenden",
       "actionFullScreen": "Vollbild",
       "actionFullScreen@tooltip": "Zwischen Vollbild und Fenster wechseln (F11)",
+      "actionGuide": "Anleitung",
+      "actionGuide@tooltip": "Schritt-für-Schritt-Anleitung in der Statusleiste ein- oder ausblenden; die Bedienelemente des aktuellen Schritts werden farbig hervorgehoben",
       "actionSwitchProfile": "Profil wechseln",
       "actionSwitchProfile@tooltip": "Zwischen Experten- und Praktikumsprofil wechseln",
       "text_switch_profile": "Zu {profile} wechseln",
@@ -1329,6 +1402,9 @@
           "kdc_panel": {
             "self": "Motorisierter Polarisator"
           }
+        },
+        "guide": {
+          "enabled": true
         }
       }
     }
