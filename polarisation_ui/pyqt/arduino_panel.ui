@@ -48,11 +48,11 @@
      <property name="toolTip">
       <string>Verfügbare serielle Ports aktualisieren</string>
      </property>
-     <property name="icon">
-      <iconset theme="QIcon::ThemeIcon::ViewRefresh"/>
-     </property>
      <property name="text">
       <string>...</string>
+     </property>
+     <property name="icon">
+      <iconset theme="QIcon::ThemeIcon::ViewRefresh"/>
      </property>
     </widget>
    </item>

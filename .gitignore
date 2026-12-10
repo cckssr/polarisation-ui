@@ -207,3 +207,4 @@ build/
 # Platformio specifics
 !src_arduino/lib/
 .pio/
+polarisation_ui/pyqt/.qtcreator/qt-polarisation.pyproject.user
