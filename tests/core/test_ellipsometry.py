@@ -55,6 +55,16 @@ class TestFitRaeRoundTrip:
         assert psi == pytest.approx(psi_true, abs=0.5)
         assert delta == pytest.approx(delta_true, abs=0.5)
 
+    @pytest.mark.parametrize("p", [-45.0, 135.0, -30.0, 30.0])
+    def test_negative_tan_polariser_does_not_mirror_delta(self, p):
+        psi_true, delta_true = 30.0, 60.0
+        az = np.linspace(0, 180, 37, endpoint=False)
+        fit = fit_rae(az, _synthetic_intensity(az, psi_true, delta_true, p))
+
+        psi, delta = psi_delta_from_fit(fit, p)
+        assert psi == pytest.approx(psi_true, abs=0.05)
+        assert delta == pytest.approx(delta_true, abs=0.05)
+
     def test_requires_at_least_three_points(self):
         with pytest.raises(ValueError):
             fit_rae([0.0, 90.0], [1.0, 1.0])

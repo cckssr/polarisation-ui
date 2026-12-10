@@ -168,7 +168,10 @@ def psi_delta_from_fit(fit: RaeFit, polariser_azimuth_deg: float) -> tuple[float
         raise ValueError("alpha too close to +/-1 — Psi/Delta inversion is numerically unstable")
     tan_psi = math.sqrt((1.0 + fit.alpha) / (1.0 - fit.alpha)) * abs(tan_p)
     psi_deg = math.degrees(math.atan(tan_psi))
-    cos_delta = max(-1.0, min(1.0, fit.beta / math.sqrt(denom_sq)))
+    # beta carries the sign of tan(P), while sqrt(1 - alpha^2) only carries
+    # |tan(P)|: undo it, or a negative azimuth mirrors Delta to 180 - Delta.
+    cos_delta = math.copysign(1.0, tan_p) * fit.beta / math.sqrt(denom_sq)
+    cos_delta = max(-1.0, min(1.0, cos_delta))
     delta_deg = math.degrees(math.acos(cos_delta))
     return psi_deg, delta_deg
 

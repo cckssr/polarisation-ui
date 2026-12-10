@@ -48,6 +48,7 @@ MIN_ANGLE_DEG = -360.0  # default lower end — zero is a reference, not a stop
 _IDN_MARKER = "ND-Stepper"  # substring of the model field in *IDN?
 _BUSY_POLL_S = 0.05
 _REPLY_TIMEOUT_S = 2.0
+_STALE_SETTLE_S = 0.05  # wait before discarding a late reply after a timeout
 _SELFTEST_TIMEOUT_S = 10.0
 
 
@@ -81,6 +82,8 @@ class NDStepperStage:
         self._timeout = timeout
         self._dev: SerialDevice | None = None
         self._lock = threading.Lock()
+        # set when a reply timed out: it may still arrive and must not answer the next command
+        self._stale_reply = False
 
     # ── Discovery ─────────────────────────────────────────────────────────────
 
@@ -113,6 +116,7 @@ class NDStepperStage:
                 "unplug and replug the controller's USB cable and try again."
             ) from exc
         self._dev = dev
+        self._stale_reply = False
         try:
             idn = self._query("*IDN?")
         except NDStageError:
@@ -277,12 +281,18 @@ class NDStepperStage:
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                self._stale_reply = True
                 raise NDStageTimeoutError("ND stepper: no reply from controller")
             line = dev.read_value(timeout=remaining, return_type="str")
             if isinstance(line, str) and line and not line.startswith("DATA:"):
                 return line
 
     def _send(self, dev: SerialDevice, command: str) -> None:
+        if self._stale_reply:
+            # give a late reply to the timed-out command a moment to land, then drop it
+            time.sleep(_STALE_SETTLE_S)
+            dev.flush_input_buffer()
+            self._stale_reply = False
         if not dev.send_command(command):
             raise NDStageError(f"ND stepper: failed to send {command!r}")
 

@@ -273,7 +273,7 @@ class KdcController(QObject):
         self._zero_worker = None
         self._detector.gain_auto_suspended = False
         self.set_zero_offset(offset_deg)
-        self._set_controls(connect=True, home=True, zero=True, reset=True)
+        self._restore_controls_after_zero_find()
         self.persist_requested.emit()
         self._status.success(self._m("zero_done", offset=fmt_angle(offset_deg)))
 
@@ -283,8 +283,13 @@ class KdcController(QObject):
         self._detector.gain_auto_suspended = False
         # Best-effort: put the gain back the way the user had it before tuning.
         self._detector.apply_gain(self._gain_before_zero_find)
-        self._set_controls(connect=True, home=True, zero=True, reset=True)
+        self._restore_controls_after_zero_find()
         self._status.error(self._m("zero_failed", error=msg))
+
+    def _restore_controls_after_zero_find(self) -> None:
+        """Re-enable the stage actions, unless the stage was lost during the search."""
+        stage = self.kdc.is_connected()
+        self._set_controls(connect=True, home=stage, zero=stage, reset=stage)
 
     def shutdown(self) -> None:
         """Stop the poll timer and workers, release the stage (window close)."""

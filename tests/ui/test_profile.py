@@ -81,6 +81,17 @@ def test_the_student_window_lacks_the_button_that_opens_the_calibration(student)
     assert not student.ui.detectorPanel.ui.buttonOpenCalibration.isVisible()
 
 
+def test_the_student_window_offers_no_way_back_to_the_hidden_event_log(student) -> None:
+    ui = student.ui
+    assert ui.dockEventLog.isHidden()
+    assert not ui.actionToggleEventLog.isVisible()
+    assert not ui.dockEventLog.toggleViewAction().isVisible()
+    menu = student.createPopupMenu()
+    assert all(
+        not a.isVisible() for a in menu.actions() if a.text() == ui.dockEventLog.windowTitle()
+    )
+
+
 def test_the_expert_window_keeps_everything(window) -> None:
     for name in HIDDEN_ACTIONS:
         assert getattr(window.ui, name).isVisible(), name
@@ -244,6 +255,19 @@ def test_a_hidden_module_tab_stays_absent_when_its_module_appears(qtbot) -> None
     finally:
         win.close()
         ModuleRegistry.clear()
+
+
+def test_restored_points_of_a_module_tab_survive_until_its_module_connects(student) -> None:
+    point = {"analyser_angle": 30.0, "polariser_angle": 0.0, "intensity_V": 0.5}
+    assert "waveplate" not in {t.tab_id for t in student.tabs.tabs}
+
+    student.tabs.restore_points({"waveplate": [point]})
+    assert student.tabs.saved_points()["waveplate"][0]["analyser_angle"] == 30.0
+
+    student.ui.kdcPanel.ui.buttonConnect.click()
+    tab = next(t for t in student.tabs.tabs if t.tab_id == "waveplate")
+    assert [p.analyser_angle for p in tab.get_saved_points()] == [30.0]
+    assert len(student.tabs.saved_points()["waveplate"]) == 1
 
 
 def test_a_visible_module_tab_appears_when_its_module_does(student, qtbot) -> None:

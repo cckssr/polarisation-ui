@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QBoxLayout, QStackedWidget, QTabWidget, QWidget
+from PySide6.QtWidgets import QBoxLayout, QDockWidget, QStackedWidget, QTabWidget, QWidget
 
 from polarisation_ui.infrastructure.logging import Debug
 from polarisation_ui.ui.widgets.tab_registry import TabRegistry
@@ -94,6 +94,9 @@ def apply_profile(window: MainWindow) -> list[str]:
                 continue
             if isinstance(target, (QWidget, QAction)):
                 target.setVisible(False)
+                if isinstance(target, QDockWidget):
+                    # the main window's context menu lists every dock: keep a hidden one out
+                    target.toggleViewAction().setVisible(False)
                 if isinstance(target, QWidget):
                     _keep_rows_left_aligned(root, target)
             else:

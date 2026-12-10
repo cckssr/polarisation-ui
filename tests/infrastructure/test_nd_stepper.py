@@ -300,6 +300,17 @@ class TestDriverDiagnostics:
             stage.move_to_deg(10.0)
 
 
+def test_a_late_reply_does_not_answer_the_next_command(stage):
+    # the reply to MOT:POS? lands after the (zero) timeout, while nothing reads it
+    with pytest.raises(NDStageTimeoutError):
+        stage._query("MOT:POS?", timeout=0.0)
+    time.sleep(0.1)
+
+    stage.zero()  # SYST:ERR? must not read the stale position as an error
+
+    assert stage.get_position_deg() == pytest.approx(0.0)
+
+
 def test_termios_error_on_open_becomes_nd_stage_error(monkeypatch):
     """A tty rejecting its settings (macOS EINVAL) must not escape as termios.error."""
     import termios

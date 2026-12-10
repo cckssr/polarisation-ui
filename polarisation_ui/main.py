@@ -10,7 +10,8 @@ Flags:
                     Useful for hardware diagnostics without the full measurement UI.
     --power-cal     Launch the automatic power calibration window as a standalone
     --simulate      Run the main window on simulated devices (mock Arduino, KDC101, PM400);
-                    no hardware needed.
+                    no hardware needed. Reads and writes no user files (session state,
+                    journals, window layout), so mock data never mixes with real sessions.
     --profile       UI profile of the main window (expert or student); default:
                     ``application.profile`` of config.json. The toolbar can switch it at run time.
 """
@@ -70,7 +71,7 @@ def main():
     parser.add_argument(
         "--simulate",
         action="store_true",
-        help="Run the main window on simulated devices (no hardware needed)",
+        help="Run the main window on simulated devices (no hardware needed, no user files)",
     )
     config = default_config()
     parser.add_argument(
@@ -139,8 +140,9 @@ def _run_main(app: "QApplication", profile: str | None = None, simulate: bool = 
     """Launch the full main window for ``profile`` (on simulated devices with ``simulate``).
 
     The :class:`Launcher` owns the window so the toolbar can switch the profile at run time.
+    A simulated bench never persists: its mock points must not be restored as a real session.
     """
-    launcher = Launcher(profile=profile, simulate=simulate, parent=app)
+    launcher = Launcher(profile=profile, simulate=simulate, persist=not simulate, parent=app)
     launcher.start()
     Debug.info("Main window displayed")
     sys.exit(app.exec())

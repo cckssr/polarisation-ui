@@ -215,6 +215,22 @@ def test_disconnecting_during_a_zero_find_aborts_the_worker(online, monkeypatch)
     assert worker.aborted
 
 
+def test_a_zero_find_ending_after_an_unplug_keeps_the_stage_actions_off(
+    online, monkeypatch, record
+) -> None:
+    ctx = online
+    monkeypatch.setattr(kdc_controller, "KDCZeroFindWorker", FakeZeroFindWorker)
+    ctx.kdc.connect_device(CONN_ID)
+    ctx.kdc.start_zero_find()
+    worker = ctx.kdc._zero_worker
+    controls = record(ctx.kdc.controls_changed)
+    ctx.kdc.disconnect_device()
+
+    worker.failed.emit("aborted")
+
+    assert controls.last() == (True, False, False, False)
+
+
 def test_shutdown_disconnects_and_unregisters(ctx) -> None:
     ctx.kdc.connect_device(CONN_ID)
     ctx.kdc.shutdown()

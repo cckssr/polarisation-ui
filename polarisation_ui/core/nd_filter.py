@@ -82,41 +82,39 @@ def analyse_nd_scan(
     powers = [p for _, p in points]
     power_max = max(powers)
     power_min = min(powers)
-    max_idx = powers.index(power_max)
-    pos_at_max = points[max_idx][0]
+    pos_at_max = points[powers.index(power_max)][0]
+    pos_at_min = points[powers.index(power_min)][0]
 
-    # Walk outward from the peak towards increasing distance, in scan order,
-    # to find the innermost edge of the clear plateau.
+    # Walk in position order from the peak towards the dark end (the side of
+    # the raw minimum); points on the far side of the peak never matter.
+    sorted_by_pos = sorted(points, key=lambda pt: pt[0])
+    towards_dark = sorted_by_pos if pos_at_min >= pos_at_max else list(reversed(sorted_by_pos))
+    start = next(i for i, pt in enumerate(towards_dark) if pt[0] == pos_at_max)
+    walk = towards_dark[start:]
+
+    # Innermost edge of the clear plateau: the last point, walking towards
+    # the dark end, that is still at or above the plateau threshold.
     threshold = (1.0 - plateau_frac) * power_max
     pos_clear_deg = pos_at_max
-    # Order points by distance from the peak position so "walking outward"
-    # is well defined regardless of scan direction.
-    ordered = sorted(points, key=lambda pt: abs(pt[0] - pos_at_max))
-    for pos, power in ordered:
-        if power >= threshold:
-            pos_clear_deg = pos
-        else:
+    clear_idx = 0
+    for i, (pos, power) in enumerate(walk):
+        if power < threshold:
             break
+        pos_clear_deg = pos
+        clear_idx = i
 
-    # Dark end: walk from the clear end towards the far end of the scan,
-    # in the position order the scan was actually taken in.
-    sorted_by_pos = sorted(points, key=lambda pt: pt[0])
-    if pos_clear_deg == sorted_by_pos[0][0]:
-        walk = sorted_by_pos
-    else:
-        walk = list(reversed(sorted_by_pos))
-
-    pos_dark_deg = walk[-1][0]
-    power_dark_W = walk[-1][1]
     if dark_floor_W is not None:
-        for pos, power in walk:
+        # First position past the clear edge at or below the floor; without
+        # one, the far end of the travel.
+        pos_dark_deg, power_dark_W = walk[-1]
+        for pos, power in walk[clear_idx:]:
             if power <= dark_floor_W:
                 pos_dark_deg = pos
                 power_dark_W = power
                 break
     else:
         power_dark_W = power_min
-        pos_dark_deg = points[powers.index(power_min)][0]
+        pos_dark_deg = pos_at_min
 
     power_clear_W = power_max
 

@@ -43,6 +43,9 @@ class TabHost(QObject):
         self._cfg = config
         self._data = data
         self._tabs: list[PlotTabBase] = []
+        # restored points of tabs not instantiated yet (waiting for a module or hidden by the
+        # profile): handed over when the tab appears, kept in the session state until then
+        self._pending_points: dict[str, list[dict]] = {}
         self._group_selected = False
         tab_widget.currentChanged.connect(self._on_current_changed)
 
@@ -81,6 +84,9 @@ class TabHost(QObject):
         index = self._tabs_widget.addTab(tab, tab.tab_title)
         self._tabs.append(tab)
         tab.inject_modules(modules)
+        pending = self._pending_points.pop(tab.tab_id, None)
+        if pending:
+            tab.restore_points(pending)
         # Tabs added after startup must respect the current group gate.
         self._apply_group_gating(index)
         return tab
@@ -191,8 +197,12 @@ class TabHost(QObject):
         return tab is not None and len(tab.get_saved_points()) > 0
 
     def saved_points(self) -> dict[str, list[dict]]:
-        """Saved points of every tab as ``{tab_id: [dicts]}`` (session state)."""
-        points: dict[str, list[dict]] = {}
+        """Saved points of every tab as ``{tab_id: [dicts]}`` (session state).
+
+        Points restored for a tab that does not exist yet are kept, so a save before its module
+        connects does not drop them.
+        """
+        points: dict[str, list[dict]] = {k: list(v) for k, v in self._pending_points.items()}
         for tab in self._tabs:
             if hasattr(tab, "get_saved_points"):
                 pts = tab.get_saved_points()
@@ -202,7 +212,9 @@ class TabHost(QObject):
 
     @Slot(dict)
     def restore_points(self, points: dict[str, list[dict]]) -> None:
-        """Reload saved points into the matching tabs."""
+        """Reload saved points into the matching tabs; tabs that do not exist yet get them later."""
+        existing = {tab.tab_id for tab in self._tabs}
+        self._pending_points = {k: v for k, v in points.items() if k not in existing and v}
         for tab in self._tabs:
             pts = points.get(tab.tab_id, [])
             if pts:

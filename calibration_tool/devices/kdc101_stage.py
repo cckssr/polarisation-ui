@@ -43,7 +43,7 @@ class KDC101Stage:
         self.port = port
         self.baudrate = baudrate
         self.timeout = timeout
-        self._stage: Thorlabs.KinesisMotor
+        self._stage: Thorlabs.KinesisMotor | None = None
 
     @property
     def connected(self) -> bool:

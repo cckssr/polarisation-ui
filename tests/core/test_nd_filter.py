@@ -146,3 +146,28 @@ class TestPowerAtPosition:
 
         with pytest.raises(ValueError):
             power_at_position(0.0, [])
+
+
+class TestWalkDirection:
+    def test_dark_floor_picks_first_point_below_floor_past_plateau(self):
+        points = [
+            (0, 1.0),
+            (10, 1.0),
+            (20, 0.5),
+            (30, 0.1),
+            (40, 0.01),
+            (50, 0.001),
+            (60, 0.0009),
+            (70, 0.0011),
+        ]
+        for scan in (points, list(reversed(points))):
+            result = analyse_nd_scan(scan, dark_floor_W=0.002)
+            assert result.pos_clear_deg == pytest.approx(10.0)
+            assert result.pos_dark_deg == pytest.approx(50.0)
+            assert result.power_dark_W == pytest.approx(0.001)
+
+    def test_clear_edge_is_on_the_dark_side_of_the_peak(self):
+        points = [(0, 0.995), (10, 0.995), (20, 0.995), (30, 1.0), (40, 0.5), (50, 0.1)]
+        result = analyse_nd_scan(points)
+        assert result.pos_clear_deg == pytest.approx(30.0)
+        assert result.pos_dark_deg == pytest.approx(50.0)

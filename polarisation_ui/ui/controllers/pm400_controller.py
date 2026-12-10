@@ -117,6 +117,8 @@ class PM400Controller(QObject):
             self.pm400.connect(resource)
             self.pm400.set_wavelength_nm(self._wavelength_nm)
         except PM400Error as exc:
+            # a failure after the session opened (e.g. a rejected wavelength) must not leak it
+            self.pm400.disconnect()
             self.state_changed.emit(LED_ERROR, self._t("status_error", error=exc))
             self._status.error(self._m("connect_error", error=exc))
             return False

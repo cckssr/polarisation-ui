@@ -64,6 +64,18 @@ def test_a_failing_connect_reports_the_error(ctx, record) -> None:
     assert not ctx.data.is_pm400_active
 
 
+def test_a_wavelength_rejected_on_connect_closes_the_session(ctx, record) -> None:
+    def fail(nm: float) -> None:
+        raise PM400Error("rejected")
+
+    ctx.pm400.pm400.set_wavelength_nm = fail
+    state = record(ctx.pm400.state_changed)
+    assert not ctx.pm400.connect_resource(RESOURCE)
+    assert state.last()[0] == LED_ERROR
+    assert not ctx.pm400.pm400.is_connected()
+    assert ModuleRegistry.get("pm400") is None
+
+
 def test_user_disconnect_falls_back_to_the_pdtia(ctx, record) -> None:
     ctx.pm400.connect_resource(RESOURCE)
     state = record(ctx.pm400.state_changed)

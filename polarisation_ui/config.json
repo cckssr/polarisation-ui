@@ -1235,6 +1235,7 @@
       "hidden_widgets": {
         "main_window": [
           "dockEventLog",
+          "actionToggleEventLog",
           "actionEncoderDebug",
           "actionPowerCalibration",
           "actionAutoPowerCalibration"
