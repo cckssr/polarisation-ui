@@ -32,6 +32,7 @@ from polarisation_ui.core.nd_filter import analyse_nd_scan, power_at_position
 from polarisation_ui.core.nd_linearity import BACKWARD, FORWARD, NDLinearityScan
 from polarisation_ui.core.power_calibration import GainCalibration, PowerCalibrationProfile
 from polarisation_ui.core.utils import interp_monotonic, linear_angle_grid
+from polarisation_ui.infrastructure.config import default_config
 from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
 from polarisation_ui.infrastructure.logging import Debug
 
@@ -51,6 +52,16 @@ _SENSOR_INFO_KEYS = (
     "subtype",
     "flags",
 )
+
+
+def _msg(key: str, **fmt: object) -> str:
+    """German worker text (``log`` / ``failed`` signals) from ``messages.workers.<key>``."""
+    return default_config().message(f"workers.{key}", **fmt)
+
+
+def _actuator_name(actuator: IntensityActuator) -> str:
+    """Display name of an intensity actuator, by its ``kind``."""
+    return _msg(f"actuator_{actuator.kind}")
 
 
 def _parse_sensor_info(raw: list) -> dict:
@@ -164,19 +175,22 @@ class AutoPowerCalibrationWorker(QThread):
         from_curve = p.intensity_source == "nd_filter" and p.power_from_nd_curve
         sensor_meta: dict = {}
         if from_curve:
-            self.log.emit("Leistung aus ND-Kennlinie — PM400 wird nicht verwendet.")
+            self.log.emit(_msg("nd_curve_power"))
         else:
             # Configure PM400 for this run
             self.log.emit(
-                f"PM400: wavelength={p.wavelength_nm} nm, "
-                f"attenuation={p.beamsplitter_attenuation_dB:.2f} dB"
+                _msg(
+                    "pm400_settings",
+                    wavelength=p.wavelength_nm,
+                    attenuation=p.beamsplitter_attenuation_dB,
+                )
             )
             try:
                 self._pm.set_wavelength_nm(p.wavelength_nm)
                 self._pm.set_attenuation_dB(p.beamsplitter_attenuation_dB)
                 self._pm.set_averaging(p.pm_averaging)
             except PM400Error as exc:
-                self.failed.emit(f"PM400 configuration failed: {exc}")
+                self.failed.emit(_msg("pm400_config_failed", error=exc))
                 return
 
             # Collect sensor identification for metadata
@@ -184,17 +198,22 @@ class AutoPowerCalibrationWorker(QThread):
             sensor_meta = _parse_sensor_info(raw_sensor)
         if sensor_meta:
             self.log.emit(
-                f"PM400 sensor: {sensor_meta.get('name', '?')} "
-                f"S/N {sensor_meta.get('serial', '?')} "
-                f"({sensor_meta.get('type', '?')})"
+                _msg(
+                    "pm400_sensor",
+                    name=sensor_meta.get("name", "?"),
+                    serial=sensor_meta.get("serial", "?"),
+                    sensor_type=sensor_meta.get("type", "?"),
+                )
             )
 
         # Home the intensity actuator
-        self.log.emit(f"{self._actuator.label}: homing…")
+        self.log.emit(_msg("actuator_homing", actuator=_actuator_name(self._actuator)))
         try:
             self._actuator.home()
         except ActuatorError as exc:
-            self.failed.emit(f"{self._actuator.label} homing failed: {exc}")
+            self.failed.emit(
+                _msg("actuator_homing_failed", actuator=_actuator_name(self._actuator), error=exc)
+            )
             return
 
         profile = PowerCalibrationProfile(
@@ -206,10 +225,7 @@ class AutoPowerCalibrationWorker(QThread):
         )
 
         sat_threshold = p.adc_saturation_threshold_V
-        self.log.emit(
-            f"Saturation threshold: {sat_threshold:.2f} V — "
-            f"points at or above this voltage will be skipped."
-        )
+        self.log.emit(_msg("saturation_threshold", threshold=sat_threshold))
 
         if p.intensity_source == "nd_filter":
             recorded_levels = self._run_sweep_nd(profile, sat_threshold)
@@ -230,7 +246,7 @@ class AutoPowerCalibrationWorker(QThread):
         intensity_meta["power_source"] = "nd_curve" if from_curve else "pm400"
         profile.intensity_control = intensity_meta
 
-        self.log.emit("Sweep complete.")
+        self.log.emit(_msg("sweep_complete"))
         self.finished.emit(profile)
 
     def _run_sweep_polariser(
@@ -250,15 +266,15 @@ class AutoPowerCalibrationWorker(QThread):
 
         for gain in p.selected_gains:
             if self._abort:
-                self.failed.emit("Aborted by user")
+                self.failed.emit(_msg("aborted"))
                 return None
 
             self.gain_started.emit(gain)
-            self.log.emit(f"Gain {gain}: starting ({len(angles)} angles)")
+            self.log.emit(_msg("gain_start_angles", gain=gain, count=len(angles)))
 
             ok = self._device_manager.set_pdtia_gain(gain - 1)  # firmware is 0-based
             if not ok:
-                self.failed.emit(f"Could not set PDTIA gain stage {gain}")
+                self.failed.emit(_msg("gain_set_failed", gain=gain))
                 return None
             time.sleep(p.gain_settle_s)
 
@@ -270,7 +286,7 @@ class AutoPowerCalibrationWorker(QThread):
             idx = 0
             while idx < len(gain_angles):
                 if self._abort:
-                    self.failed.emit("Aborted by user")
+                    self.failed.emit(_msg("aborted"))
                     return None
 
                 angle = gain_angles[idx]
@@ -278,14 +294,20 @@ class AutoPowerCalibrationWorker(QThread):
                 try:
                     self._actuator.move_to(angle)
                 except ActuatorError as exc:
-                    self.failed.emit(f"{self._actuator.label} move failed: {exc}")
+                    self.failed.emit(
+                        _msg(
+                            "actuator_move_failed",
+                            actuator=_actuator_name(self._actuator),
+                            error=exc,
+                        )
+                    )
                     return None
 
                 time.sleep(p.point_settle_s)
 
                 voltage_mean = self._average_adc_voltage(p.detector_samples)
                 if voltage_mean is None:
-                    self.log.emit(f"  Warning: no ADC readings at θ={angle:.2f}°, skipping")
+                    self.log.emit(_msg("no_adc_readings", angle=angle))
                     done += 1
                     self.progress.emit(done, total)
                     idx += 1
@@ -295,8 +317,12 @@ class AutoPowerCalibrationWorker(QThread):
                 if voltage_mean >= sat_threshold:
                     profile.gains[gain].n_saturated_skipped += 1
                     self.log.emit(
-                        f"  θ={angle:.1f}° | V={voltage_mean:.4f} V — "
-                        f"SATURATED (≥{sat_threshold:.2f} V), skipping"
+                        _msg(
+                            "saturated_point",
+                            angle=angle,
+                            voltage=voltage_mean,
+                            threshold=sat_threshold,
+                        )
                     )
                     done += 1
                     self.progress.emit(done, total)
@@ -319,15 +345,16 @@ class AutoPowerCalibrationWorker(QThread):
                     # Tail grew by idx entries; keep progress denominator consistent.
                     total += idx
                     self.log.emit(
-                        f"  Grid recalculated: {p.n_points} points from "
-                        f"{angle:.1f}° to {p.angle_end_deg:.1f}°"
+                        _msg(
+                            "grid_recalculated", count=p.n_points, start=angle, end=p.angle_end_deg
+                        )
                     )
                 first_valid_found = True
 
                 try:
                     power_W = self._pm.read_power_W()
                 except PM400Error as exc:
-                    self.failed.emit(f"PM400 read failed: {exc}")
+                    self.failed.emit(_msg("pm400_read_failed", error=exc))
                     return None
 
                 profile.gains[gain].add_point(voltage_mean, power_W)
@@ -357,7 +384,7 @@ class AutoPowerCalibrationWorker(QThread):
             n_sat = profile.gains[gain].n_saturated_skipped
             n_rec = len(profile.gains[gain].points)
             if n_sat:
-                self.log.emit(f"Gain {gain}: {n_rec} points recorded, {n_sat} skipped (saturated)")
+                self.log.emit(_msg("gain_summary", gain=gain, recorded=n_rec, skipped=n_sat))
 
         return recorded_levels
 
@@ -390,16 +417,18 @@ class AutoPowerCalibrationWorker(QThread):
         n_forward = len(cal.points)
         points = list(reversed(visited))
         total = done + len(points) + gains_left * nominal_points * 2
-        self.log.emit(f"Gain {gain}: Rückfahrt ({len(points)} Punkte)")
+        self.log.emit(_msg("return_pass", gain=gain, count=len(points)))
 
         for position, curve_power in points:
             if self._abort:
-                self.failed.emit("Aborted by user")
+                self.failed.emit(_msg("aborted"))
                 return None
             try:
                 self._actuator.move_to(position)
             except ActuatorError as exc:
-                self.failed.emit(f"{self._actuator.label} move failed: {exc}")
+                self.failed.emit(
+                    _msg("actuator_move_failed", actuator=_actuator_name(self._actuator), error=exc)
+                )
                 return None
             time.sleep(p.point_settle_s)
 
@@ -407,7 +436,7 @@ class AutoPowerCalibrationWorker(QThread):
             if voltage_mean is None or voltage_mean >= sat_threshold:
                 if voltage_mean is not None:
                     cal.n_saturated_skipped += 1
-                self.log.emit(f"  ← θ={position:.2f}° — übersprungen (keine Messung/gesättigt)")
+                self.log.emit(_msg("return_point_skipped", angle=position))
                 done += 1
                 self.progress.emit(done, total)
                 continue
@@ -418,7 +447,7 @@ class AutoPowerCalibrationWorker(QThread):
                 try:
                     power_W = self._pm.read_power_W()
                 except PM400Error as exc:
-                    self.failed.emit(f"PM400 read failed: {exc}")
+                    self.failed.emit(_msg("pm400_read_failed", error=exc))
                     return None
 
             cal.add_point(voltage_mean, power_W)
@@ -433,8 +462,13 @@ class AutoPowerCalibrationWorker(QThread):
         backward = GainCalibration(gain, cal.points[n_forward:]).conversion_factor_W_per_V()
         if forward and backward:
             self.log.emit(
-                f"Gain {gain}: Fit-Steigung W/V hin={forward:.4e}, zurück={backward:.4e} "
-                f"(Abweichung {100.0 * (backward - forward) / forward:+.2f} %)"
+                _msg(
+                    "return_pass_slope",
+                    gain=gain,
+                    forward=forward,
+                    backward=backward,
+                    deviation=100.0 * (backward - forward) / forward,
+                )
             )
         return done, total
 
@@ -461,15 +495,15 @@ class AutoPowerCalibrationWorker(QThread):
 
         for gain in p.selected_gains:
             if self._abort:
-                self.failed.emit("Aborted by user")
+                self.failed.emit(_msg("aborted"))
                 return None
 
             self.gain_started.emit(gain)
-            self.log.emit(f"Gain {gain}: starting ({len(targets)} Zielwerte)")
+            self.log.emit(_msg("gain_start_targets", gain=gain, count=len(targets)))
 
             ok = self._device_manager.set_pdtia_gain(gain - 1)  # firmware is 0-based
             if not ok:
-                self.failed.emit(f"Could not set PDTIA gain stage {gain}")
+                self.failed.emit(_msg("gain_set_failed", gain=gain))
                 return None
             time.sleep(p.gain_settle_s)
 
@@ -482,7 +516,7 @@ class AutoPowerCalibrationWorker(QThread):
             idx = 0
             while idx < len(gain_targets):
                 if self._abort:
-                    self.failed.emit("Aborted by user")
+                    self.failed.emit(_msg("aborted"))
                     return None
 
                 target = gain_targets[idx]
@@ -491,7 +525,13 @@ class AutoPowerCalibrationWorker(QThread):
                 try:
                     self._actuator.move_to(position)
                 except ActuatorError as exc:
-                    self.failed.emit(f"{self._actuator.label} move failed: {exc}")
+                    self.failed.emit(
+                        _msg(
+                            "actuator_move_failed",
+                            actuator=_actuator_name(self._actuator),
+                            error=exc,
+                        )
+                    )
                     return None
                 time.sleep(p.point_settle_s)
 
@@ -503,7 +543,7 @@ class AutoPowerCalibrationWorker(QThread):
                     try:
                         achieved_power = self._pm.read_power_W()
                     except PM400Error as exc:
-                        self.failed.emit(f"PM400 read failed: {exc}")
+                        self.failed.emit(_msg("pm400_read_failed", error=exc))
                         return None
 
                     position, achieved_power = self._refine_to_target(
@@ -512,7 +552,7 @@ class AutoPowerCalibrationWorker(QThread):
 
                 voltage_mean = self._average_adc_voltage(p.detector_samples)
                 if voltage_mean is None:
-                    self.log.emit(f"  Warning: no ADC readings at θ={position:.2f}°, skipping")
+                    self.log.emit(_msg("no_adc_readings", angle=position))
                     done += 1
                     self.progress.emit(done, total)
                     idx += 1
@@ -522,8 +562,12 @@ class AutoPowerCalibrationWorker(QThread):
                 if voltage_mean >= sat_threshold:
                     profile.gains[gain].n_saturated_skipped += 1
                     self.log.emit(
-                        f"  θ={position:.2f}° | V={voltage_mean:.4f} V — "
-                        f"SATURATED (≥{sat_threshold:.2f} V), skipping"
+                        _msg(
+                            "saturated_point",
+                            angle=position,
+                            voltage=voltage_mean,
+                            threshold=sat_threshold,
+                        )
                     )
                     done += 1
                     self.progress.emit(done, total)
@@ -543,8 +587,12 @@ class AutoPowerCalibrationWorker(QThread):
                     gain_positions[idx + 1 :] = new_positions[1:]
                     total += idx
                     self.log.emit(
-                        f"  Zielraster neu berechnet: {p.n_points} Punkte von "
-                        f"{achieved_power:.3e} W bis {targets[-1]:.3e} W"
+                        _msg(
+                            "target_grid_recalculated",
+                            count=p.n_points,
+                            start=achieved_power,
+                            end=targets[-1],
+                        )
                     )
                 first_valid_found = True
 
@@ -579,7 +627,7 @@ class AutoPowerCalibrationWorker(QThread):
             n_sat = profile.gains[gain].n_saturated_skipped
             n_rec = len(profile.gains[gain].points)
             if n_sat:
-                self.log.emit(f"Gain {gain}: {n_rec} points recorded, {n_sat} skipped (saturated)")
+                self.log.emit(_msg("gain_summary", gain=gain, recorded=n_rec, skipped=n_sat))
 
         return recorded_levels
 
@@ -716,21 +764,19 @@ class AlignPolariserWorker(QThread):
         angles = linear_angle_grid(self._start, self._end, n)
         step = (self._end - self._start) / (n - 1) if n > 1 else 0.0
 
-        self.log.emit(
-            f"Ausrichtungsscan: {self._start:.1f}°…{self._end:.1f}° ({n} Punkte, Δθ={step:.2f}°)"
-        )
+        self.log.emit(_msg("align_scan", start=self._start, end=self._end, count=n, step=step))
 
         scan: list[tuple[float, float]] = []  # (angle_deg, power_W)
 
         for i, angle in enumerate(angles):
             if self._abort:
-                self.failed.emit("Abgebrochen")
+                self.failed.emit(_msg("aborted"))
                 return
 
             try:
                 self._kdc.move_to(angle)
             except KDC101Error as exc:
-                self.failed.emit(f"KDC101 Bewegung fehlgeschlagen: {exc}")
+                self.failed.emit(_msg("kdc_move_failed", error=exc))
                 return
 
             time.sleep(self._settle)
@@ -738,7 +784,7 @@ class AlignPolariserWorker(QThread):
             try:
                 power = self._pm.read_power_W()
             except PM400Error as exc:
-                self.failed.emit(f"PM400 Lesefehler: {exc}")
+                self.failed.emit(_msg("pm400_read_failed", error=exc))
                 return
 
             scan.append((angle, power))
@@ -749,10 +795,7 @@ class AlignPolariserWorker(QThread):
         # Find the angle at peak power
         max_idx = max(range(len(scan)), key=lambda k: scan[k][1])
         angle_max, power_max = scan[max_idx]
-        self.log.emit(
-            f"Maximum: θ={angle_max:.2f}° (P={power_max:.3e} W) "
-            f"→ Polarisator-Versatz auf {angle_max:.2f}° gesetzt"
-        )
+        self.log.emit(_msg("align_maximum", angle=angle_max, power=power_max))
         self.finished.emit(angle_max)
 
 
@@ -817,21 +860,20 @@ class NDRangeScanWorker(QThread):
         positions = linear_angle_grid(self._start, self._end, n)
 
         self.log.emit(
-            f"ND-Bereichsscan: {self._start:.2f}…{self._end:.2f}° "
-            f"({n} Punkte, {self._samples} Mittelung(en))"
+            _msg("nd_range_scan", start=self._start, end=self._end, count=n, samples=self._samples)
         )
 
         scan: list[tuple[float, float]] = []
 
         for i, pos in enumerate(positions):
             if self._abort:
-                self.failed.emit("Abgebrochen")
+                self.failed.emit(_msg("aborted"))
                 return
 
             try:
                 self._nd.move_to_deg(pos)
             except ActuatorError as exc:
-                self.failed.emit(f"ND-Filterrad Bewegung fehlgeschlagen: {exc}")
+                self.failed.emit(_msg("nd_move_failed", error=exc))
                 return
 
             time.sleep(self._settle)
@@ -839,7 +881,7 @@ class NDRangeScanWorker(QThread):
             try:
                 power = sum(self._pm.read_power_W() for _ in range(self._samples)) / self._samples
             except PM400Error as exc:
-                self.failed.emit(f"PM400 Lesefehler: {exc}")
+                self.failed.emit(_msg("pm400_read_failed", error=exc))
                 return
 
             scan.append((pos, power))
@@ -856,11 +898,16 @@ class NDRangeScanWorker(QThread):
             return
 
         if not result.monotonic:
-            self.log.emit("Warnung: Scan ist zwischen den Enden nicht monoton.")
+            self.log.emit(_msg("nd_not_monotonic"))
         self.log.emit(
-            f"Bereich: klar={result.pos_clear_deg:.2f}° ({result.power_clear_W:.3e} W), "
-            f"dunkel={result.pos_dark_deg:.2f}° ({result.power_dark_W:.3e} W), "
-            f"Dynamikbereich={result.dynamic_range_dB:.1f} dB"
+            _msg(
+                "nd_range_result",
+                clear=result.pos_clear_deg,
+                power_clear=result.power_clear_W,
+                dark=result.pos_dark_deg,
+                power_dark=result.power_dark_W,
+                range_db=result.dynamic_range_dB,
+            )
         )
         self.finished.emit(result)
 
@@ -937,8 +984,14 @@ class NDLinearityScanWorker(QThread):
         done = 0
         completed: list[NDLinearityScan] = []
         self.log.emit(
-            f"ND-Linearität: {self._n_scans} Scan(s), {self._start:.2f}…{self._end:.2f}° "
-            f"({self._n_points} Punkte, {self._samples} Mittelung(en))"
+            _msg(
+                "nd_linearity_scan",
+                scans=self._n_scans,
+                start=self._start,
+                end=self._end,
+                count=self._n_points,
+                samples=self._samples,
+            )
         )
 
         for k in range(self._n_scans):
@@ -947,23 +1000,29 @@ class NDLinearityScanWorker(QThread):
             index = self._first_index + k
             positions = list(reversed(grid)) if backward else grid
             self.scan_started.emit(index, direction)
-            self.log.emit(f"Scan {index + 1} ({'rückwärts' if backward else 'vorwärts'})")
+            self.log.emit(
+                _msg(
+                    "nd_linearity_pass",
+                    index=index + 1,
+                    direction=_msg("direction_backward" if backward else "direction_forward"),
+                )
+            )
 
             scan: list[tuple[float, float]] = []
             for pos in positions:
                 if self._abort:
-                    self.failed.emit("Abgebrochen")
+                    self.failed.emit(_msg("aborted"))
                     return
                 try:
                     self._nd.move_to_deg(pos)
                 except ActuatorError as exc:
-                    self.failed.emit(f"ND-Filterrad Bewegung fehlgeschlagen: {exc}")
+                    self.failed.emit(_msg("nd_move_failed", error=exc))
                     return
                 time.sleep(self._settle)
                 try:
                     power = self._read_power()
                 except PM400Error as exc:
-                    self.failed.emit(f"PM400 Lesefehler: {exc}")
+                    self.failed.emit(_msg("pm400_read_failed", error=exc))
                     return
                 scan.append((pos, power))
                 done += 1
@@ -1038,20 +1097,20 @@ class DetectorCrossCheckWorker(QThread):
         positions = linear_angle_grid(self._pos_clear, self._pos_dark, n)
 
         self.log.emit(
-            f"Detektor-Vergleich: {self._pos_clear:.2f}…{self._pos_dark:.2f}° ({n} Punkte)"
+            _msg("detector_crosscheck", start=self._pos_clear, end=self._pos_dark, count=n)
         )
 
         points: list[DetectorComparisonPoint] = []
 
         for i, pos in enumerate(positions):
             if self._abort:
-                self.failed.emit("Abgebrochen")
+                self.failed.emit(_msg("aborted"))
                 return
 
             try:
                 self._nd.move_to_deg(pos)
             except ActuatorError as exc:
-                self.failed.emit(f"ND-Filterrad Bewegung fehlgeschlagen: {exc}")
+                self.failed.emit(_msg("nd_move_failed", error=exc))
                 return
 
             time.sleep(self._settle)
@@ -1060,7 +1119,7 @@ class DetectorCrossCheckWorker(QThread):
                 power_a = self._pm_a.read_power_W()
                 power_b = self._pm_b.read_power_W()
             except PM400Error as exc:
-                self.failed.emit(f"PM400 Lesefehler: {exc}")
+                self.failed.emit(_msg("pm400_read_failed", error=exc))
                 return
 
             point = DetectorComparisonPoint(position=pos, power_a_W=power_a, power_b_W=power_b)
@@ -1075,11 +1134,15 @@ class DetectorCrossCheckWorker(QThread):
             self.failed.emit(str(exc))
             return
 
-        verdict = "OK" if result.passed else "FEHLGESCHLAGEN"
+        verdict = _msg("verdict_ok" if result.passed else "verdict_failed")
         self.log.emit(
-            f"Ergebnis: mittleres Verhältnis={result.mean_ratio:.4f}, "
-            f"Streuung={result.ratio_spread_pct:.2f}%, "
-            f"max. Abweichung={result.worst_deviation_pct:.2f}% — {verdict}"
+            _msg(
+                "detector_crosscheck_result",
+                ratio=result.mean_ratio,
+                spread=result.ratio_spread_pct,
+                deviation=result.worst_deviation_pct,
+                verdict=verdict,
+            )
         )
         self.finished.emit(result)
 
@@ -1156,22 +1219,28 @@ class GainCrossCheckWorker(QThread):
         sat_threshold = self._profile.adc_saturation_threshold_V or self._DEFAULT_SAT_THRESHOLD_V
         n = len(self._levels)
         self.log.emit(
-            f"Gain-Prüfung: {n} Pegel × {len(self._gains)} Gains "
-            f"(Toleranz {self._tolerance_pct:.1f}%, Referenz: "
-            f"{'ND-Kennlinie' if self._nd_curve is not None else 'PM400'})"
+            _msg(
+                "gain_check",
+                levels=n,
+                gains=len(self._gains),
+                tolerance=self._tolerance_pct,
+                reference=_msg("reference_nd_curve") if self._nd_curve is not None else "PM400",
+            )
         )
 
         results: list[GainCrossCheckLevel] = []
 
         for i, level in enumerate(self._levels):
             if self._abort:
-                self.failed.emit("Aborted by user")
+                self.failed.emit(_msg("aborted"))
                 return
 
             try:
                 self._actuator.move_to(level)
             except ActuatorError as exc:
-                self.failed.emit(f"{self._actuator.label} move failed: {exc}")
+                self.failed.emit(
+                    _msg("actuator_move_failed", actuator=_actuator_name(self._actuator), error=exc)
+                )
                 return
             time.sleep(self._settle)
 
@@ -1181,39 +1250,45 @@ class GainCrossCheckWorker(QThread):
                 try:
                     pm_power = self._pm.read_power_W()
                 except PM400Error as exc:
-                    self.failed.emit(f"PM400 read failed: {exc}")
+                    self.failed.emit(_msg("pm400_read_failed", error=exc))
                     return
 
             per_gain: dict[int, tuple[float, float]] = {}
             for gain in self._gains:
                 if self._abort:
-                    self.failed.emit("Aborted by user")
+                    self.failed.emit(_msg("aborted"))
                     return
 
                 ok = self._device_manager.set_pdtia_gain(gain - 1)  # firmware is 0-based
                 if not ok:
-                    self.failed.emit(f"Could not set PDTIA gain stage {gain}")
+                    self.failed.emit(_msg("gain_set_failed", gain=gain))
                     return
                 time.sleep(self._settle)
 
                 voltage_mean = self._average_adc_voltage()
                 if voltage_mean is None:
-                    self.log.emit(f"  level={level:.2f} gain={gain}: keine ADC-Messwerte")
+                    self.log.emit(_msg("gain_check_no_adc", level=level, gain=gain))
                     continue
                 if voltage_mean >= sat_threshold:
                     self.log.emit(
-                        f"  level={level:.2f} gain={gain}: gesättigt (V={voltage_mean:.4f})"
+                        _msg("gain_check_saturated", level=level, gain=gain, voltage=voltage_mean)
                     )
                     continue
 
                 power_W = self._profile.watts_from_voltage(voltage_mean, gain)
                 if power_W is None:
-                    self.log.emit(f"  level={level:.2f} gain={gain}: nicht kalibriert")
+                    self.log.emit(_msg("gain_check_uncalibrated", level=level, gain=gain))
                     continue
 
                 per_gain[gain] = (voltage_mean, power_W)
                 self.log.emit(
-                    f"  level={level:.2f} gain={gain}: V={voltage_mean:.6f} V | P={power_W:.3e} W"
+                    _msg(
+                        "gain_check_point",
+                        level=level,
+                        gain=gain,
+                        voltage=voltage_mean,
+                        power=power_W,
+                    )
                 )
 
             lvl_result = GainCrossCheckLevel(level=level, pm_power_W=pm_power, per_gain=per_gain)
@@ -1227,10 +1302,14 @@ class GainCrossCheckWorker(QThread):
             self.failed.emit(str(exc))
             return
 
-        verdict = "OK" if result.passed else "FEHLGESCHLAGEN"
+        verdict = _msg("verdict_ok" if result.passed else "verdict_failed")
         self.log.emit(
-            f"Ergebnis: max. Streuung={result.worst_spread_pct:.2f}%, "
-            f"max. PM400-Abweichung={result.worst_pm_deviation_pct:.2f}% — {verdict}"
+            _msg(
+                "gain_check_result",
+                spread=result.worst_spread_pct,
+                deviation=result.worst_pm_deviation_pct,
+                verdict=verdict,
+            )
         )
         self.finished.emit(result)
 
@@ -1302,34 +1381,32 @@ class KDCSweepWorker(QThread):
         try:
             self._run()
         except KDC101Error as exc:
-            self.failed.emit(f"KDC101 Fehler: {exc}")
+            self.failed.emit(_msg("kdc_error", error=exc))
         except Exception as exc:
             Debug.error(f"KDCSweepWorker: unexpected error: {exc}", exc_info=True)
             self.failed.emit(str(exc))
 
     def _run(self) -> None:
         if not self._kdc.is_homed():
-            self.log.emit("Referenzfahrt (Home) läuft…")
+            self.log.emit(_msg("kdc_homing"))
             self._kdc.home()
         if self._abort:
-            self.failed.emit("Abgebrochen")
+            self.failed.emit(_msg("aborted"))
             return
 
         n = max(2, round((self._end - self._start) / self._step) + 1)
         angles = linear_angle_grid(self._start, self._end, n)
-        self.log.emit(
-            f"Sweep: {self._start:.1f}° bis {self._end:.1f}°, Schritt {self._step:.1f}°, {n} Punkte"
-        )
+        self.log.emit(_msg("kdc_sweep", start=self._start, end=self._end, step=self._step, count=n))
         for i, angle_set in enumerate(angles):
             if self._abort:
-                self.failed.emit("Abgebrochen")
+                self.failed.emit(_msg("aborted"))
                 return
             self._kdc.move_to_logical(angle_set)
             actual_pos = self._kdc.get_position_deg()
             move_done_ts = time.monotonic()
             intensity_V, frame = self._read_settled(move_done_ts)
             if self._abort:
-                self.failed.emit("Abgebrochen")
+                self.failed.emit(_msg("aborted"))
                 return
             self.point_scanned.emit(angle_set, actual_pos, intensity_V, frame)
             self.progress.emit(i + 1, n)
@@ -1438,59 +1515,59 @@ class KDCZeroFindWorker(QThread):
         try:
             self._run()
         except KDC101Error as exc:
-            self.failed.emit(f"KDC101 Fehler: {exc}")
+            self.failed.emit(_msg("kdc_error", error=exc))
         except Exception as exc:
             Debug.error(f"KDCZeroFindWorker: unexpected error: {exc}", exc_info=True)
             self.failed.emit(str(exc))
 
     def _run(self) -> None:
         if not self._kdc.is_homed():
-            self.log.emit("Referenzfahrt (Home) läuft…")
+            self.log.emit(_msg("kdc_homing"))
             self._kdc.home()
         if self._abort:
-            self.failed.emit("Abgebrochen")
+            self.failed.emit(_msg("aborted"))
             return
 
-        self.log.emit("Grobsuche (Gain 1)…")
+        self.log.emit(_msg("zero_coarse"))
         if not self._await_gain(1):
-            self.failed.emit("PDTIA-Gain 1 konnte nicht gesetzt werden")
+            self.failed.emit(_msg("gain_set_failed", gain=1))
             return
         if self._abort:
-            self.failed.emit("Abgebrochen")
+            self.failed.emit(_msg("aborted"))
             return
 
         positions, intensities = self._scan_continuous(
             self._COARSE_START_DEG, self._COARSE_END_DEG, self._COARSE_TIMEOUT_S
         )
         if self._abort:
-            self.failed.emit("Abgebrochen")
+            self.failed.emit(_msg("aborted"))
             return
         coarse = self._correlate_minimum(positions, intensities)
         if coarse is None:
-            self.failed.emit("Grobsuche: keine gültigen Messwerte")
+            self.failed.emit(_msg("zero_coarse_invalid"))
             return
         coarse_angle, coarse_intensity = coarse
-        self.log.emit(f"Grobminimum: θ={coarse_angle:.2f}° (Signal={coarse_intensity:.4e})")
+        self.log.emit(_msg("zero_coarse_minimum", angle=coarse_angle, signal=coarse_intensity))
         self.progress.emit(1, 2)
 
-        self.log.emit("Feinsuche (Gain 3)…")
+        self.log.emit(_msg("zero_fine"))
         if not self._await_gain(3):
-            self.failed.emit("PDTIA-Gain 3 konnte nicht gesetzt werden")
+            self.failed.emit(_msg("gain_set_failed", gain=3))
             return
         if self._abort:
-            self.failed.emit("Abgebrochen")
+            self.failed.emit(_msg("aborted"))
             return
 
         fine_results = self._scan_stepped(coarse_angle)
         if self._abort:
-            self.failed.emit("Abgebrochen")
+            self.failed.emit(_msg("aborted"))
             return
         valid_fine = [(a, v) for a, v in fine_results if not math.isnan(v)]
         if not valid_fine:
-            self.failed.emit("Feinsuche: keine gültigen Messwerte")
+            self.failed.emit(_msg("zero_fine_invalid"))
             return
         fine_angle = min(valid_fine, key=lambda x: x[1])[0]
-        self.log.emit(f"Feinminimum: θ={fine_angle:.2f}°")
+        self.log.emit(_msg("zero_fine_minimum", angle=fine_angle))
         self.progress.emit(2, 2)
 
         if not self._await_gain(1):

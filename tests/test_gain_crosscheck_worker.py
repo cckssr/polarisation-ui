@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 
 from polarisation_ui.core.gain_crosscheck import GainCrossCheckResult
 from polarisation_ui.core.power_calibration import GainCalibration, PowerCalibrationProfile
+from polarisation_ui.infrastructure.config import default_config
 from polarisation_ui.infrastructure.devices.intensity_actuator import NDFilterActuator
 from polarisation_ui.infrastructure.mocks.mock_arduino import MockArduino
 from polarisation_ui.infrastructure.mocks.mock_nd_stage import MockNDStage
@@ -198,7 +199,7 @@ class TestGainCrossCheckWorker:
         worker.wait(10_000)
 
         assert len(failures) == 1
-        assert "abort" in failures[0].lower()
+        assert failures[0] == default_config().message("workers.aborted")
 
         dm.disconnect_all()
         mock_arduino.stop()

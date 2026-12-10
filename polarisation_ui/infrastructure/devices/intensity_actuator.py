@@ -20,8 +20,8 @@ class IntensityActuator(Protocol):
 
     unit: str
     """Native unit of *level* in ``move_to`` — always ``"deg"`` (both actuators rotate)."""
-    label: str
-    """Human-readable name for logs and profile metadata."""
+    kind: str
+    """Identifier (``polariser`` / ``nd_filter``): the profile metadata and the display name."""
 
     def home(self) -> None:
         """Home the underlying stage."""
@@ -40,7 +40,7 @@ class PolariserActuator:
     """Drives beam intensity by rotating a polariser (Malus's law)."""
 
     unit = "deg"
-    label = "Polarisator"
+    kind = "polariser"
 
     def __init__(self, kdc: KDC101Polariser, angle_offset_deg: float = 0.0) -> None:
         """Wrap *kdc*; *angle_offset_deg* is the physical angle of maximum transmission."""
@@ -58,7 +58,7 @@ class PolariserActuator:
     def metadata(self) -> dict:
         """Describe this run's polariser configuration for the profile JSON."""
         return {
-            "kind": "polariser",
+            "kind": self.kind,
             "stage": "PRM1-Z8",
             "scale": "PRM1-Z8",
             "unit": self.unit,
@@ -70,7 +70,7 @@ class NDFilterActuator:
     """Drives beam intensity by rotating an axial gradient ND filter."""
 
     unit = "deg"
-    label = "ND-Filter"
+    kind = "nd_filter"
 
     def __init__(self, nd: NDStepperStage, nd_range: object | None = None) -> None:
         """Wrap *nd*; *nd_range* (an ``NDFilterRange``, optional) is recorded as provenance."""
@@ -96,7 +96,7 @@ class NDFilterActuator:
     def metadata(self) -> dict:
         """Describe this run's ND-stage configuration and calibrated range for the profile JSON."""
         meta: dict = {
-            "kind": "nd_filter",
+            "kind": self.kind,
             "stage": "ESP32+DRV8825 stepper",
             "unit": self.unit,
         }

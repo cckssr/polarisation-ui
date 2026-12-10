@@ -891,8 +891,10 @@ def test_changes_are_persisted_after_the_start_up_checks(qtbot, config, persiste
 
 GERMAN_CHARS = re.compile(r"[äöüÄÖÜß]")
 GERMAN_WORDS = re.compile(
-    r"\b(Verbinden|Verbunden|Trennen|Getrennt|Nicht|Bitte|Fehler|Messung|Keine?|Gerät|Sitzung)\b"
+    r"\b(Verbinden|Verbunden|Trennen|Getrennt|Nicht|Bitte|Fehler|Messung|Keine?|Gerät|Sitzung"
+    r"|fehlgeschlagen|Abgebrochen|Punkte|Warnung|Ergebnis|Leistung|Polarisator)\b"
 )
+INFRA_DIR = UI_DIR.parent / "infrastructure"
 PANEL_SOURCES = sorted((UI_DIR / "widgets" / "panels").glob("*_panel.py"))
 CHECKED_SOURCES = [
     UI_DIR / "windows" / "main_window.py",
@@ -902,6 +904,8 @@ CHECKED_SOURCES = [
     UI_DIR / "widgets" / "tab_host.py",
     *PANEL_SOURCES,
     *sorted((UI_DIR / "controllers").glob("*.py")),
+    INFRA_DIR / "qt_threads.py",
+    *sorted((INFRA_DIR / "devices").glob("*.py")),
 ]
 
 
@@ -936,6 +940,17 @@ def test_the_window_and_the_controllers_read_the_injected_config_not_the_global(
     source = path.read_text(encoding="utf-8")
     assert "import_config" not in source
     assert not re.search(r"^CONFIG\b", source, re.MULTILINE)
+
+
+def test_every_worker_message_key_exists_in_the_config() -> None:
+    config = load_config()
+    source = (INFRA_DIR / "qt_threads.py").read_text(encoding="utf-8")
+    keys = set(re.findall(r'_msg\(\s*"(\w+)"', source))
+    keys |= set(re.findall(r"_msg\(\s*'(\w+)'", source))
+    keys |= {f"actuator_{kind}" for kind in ("polariser", "nd_filter")}
+    assert keys
+    for key in sorted(keys):
+        assert isinstance(config.get(f"messages.workers.{key}"), str), key
 
 
 def test_data_controller_has_no_german_literal_left() -> None:

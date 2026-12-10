@@ -84,9 +84,9 @@ class PM400PowerMeter:
         """
         if not _PYMEASURE_AVAILABLE:
             raise PM400Error(
-                f"PM400-Treiber nicht verfügbar — Import fehlgeschlagen:\n"
+                f"PM400 driver not available, import failed:\n"
                 f"  {_PYMEASURE_IMPORT_ERROR}\n"
-                f"pymeasure in diesem Python-Umgebung installieren:\n"
+                f"Install pymeasure into this Python environment:\n"
                 f"  {sys.executable} -m pip install pymeasure"
             )
         try:

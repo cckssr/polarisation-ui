@@ -893,7 +893,9 @@ class DataController(QObject):
             # Emit error_occurred only when we're past the first silent attempt (B1)
             if self._backoff_attempt >= 2:
                 self.error_occurred.emit(
-                    f"Wiederverbindung fehlgeschlagen (Versuch {self._backoff_attempt})"
+                    self.config.message(
+                        "connection.reconnect_attempt_failed", attempt=self._backoff_attempt
+                    )
                 )
             delay_ms = self._backoff_delays_ms[
                 min(self._backoff_attempt, len(self._backoff_delays_ms) - 1)

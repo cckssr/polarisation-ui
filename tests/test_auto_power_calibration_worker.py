@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 
 from polarisation_ui.core.auto_calibration_settings import AutoCalibrationParams
 from polarisation_ui.core.power_calibration import PowerCalibrationProfile
+from polarisation_ui.infrastructure.config import default_config
 from polarisation_ui.infrastructure.devices.intensity_actuator import (
     NDFilterActuator,
     PolariserActuator,
@@ -147,7 +148,7 @@ class TestAutoPowerCalibrationWorker:
         worker.wait(10_000)
 
         assert len(failed_messages) == 1
-        assert "abort" in failed_messages[0].lower()
+        assert failed_messages[0] == default_config().message("workers.aborted")
 
         dm.disconnect_all()
         mock_arduino.stop()
@@ -523,7 +524,7 @@ class TestAutoPowerCalibrationWorkerNDMode:
         worker.wait(10_000)
 
         assert len(failed_messages) == 1
-        assert "abort" in failed_messages[0].lower()
+        assert failed_messages[0] == default_config().message("workers.aborted")
 
         dm.disconnect_all()
         mock_arduino.stop()
