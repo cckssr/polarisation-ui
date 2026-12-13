@@ -249,3 +249,21 @@ def test_kill_pty_triggers_retry_and_banner_signal(qtbot, live_stack):
     # Verify attempt numbers increment
     assert retry_events[0][0] >= 1
     assert retry_events[0][1] > 0  # delay_s > 0
+
+
+def test_kill_pty_pauses_the_diagnostics_until_the_link_is_back(qtbot, live_stack):
+    """The diagnostics query must not run on the dead port or beside the reconnect worker."""
+    ctrl, _dm, mock, _port = live_stack
+    retries: list[tuple] = []
+    ctrl.retry_connecting.connect(lambda att, delay: retries.append((att, delay)))
+    ctrl.start_continuous_reading()
+    assert ctrl._diag_timer.isActive()
+
+    mock.kill_pty()
+
+    assert _spin_until(lambda: len(retries) >= 1, timeout=5.0)
+    assert not ctrl._diag_timer.isActive()
+    assert not ctrl.poll_timer.isActive()
+
+    ctrl._on_reconnect_success()
+    assert ctrl._diag_timer.isActive()

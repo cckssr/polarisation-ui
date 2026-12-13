@@ -867,6 +867,9 @@ class DataController(QObject):
         self._last_error_msg = error_msg
         Debug.error(f"Read error ({self._error_count}/{self._max_errors}): {error_msg}")
         self.poll_timer.stop()
+        # The diagnostics query would block the GUI thread on a dead port, and would share
+        # the port with the reconnect worker; _on_reconnect_success restarts it.
+        self._diag_timer.stop()
 
         # Emit error_occurred only after the first attempt fails or on a new error type
         if not is_first_failure or is_new_error_type:
