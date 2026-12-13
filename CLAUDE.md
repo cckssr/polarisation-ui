@@ -206,6 +206,7 @@ TabRegistry.register(MyExperimentTab)
 - Reconnect state is surfaced via the status bar; controls are **not** disabled during `RECONNECTING`.
 - **Measurement session and buffers survive reconnect** — a gap marker is written to the journal.
 - All `CONF:*` state (ADC gain, mux, PD-TIA stage, stream sources/rate) is reapplied automatically on reconnect from a `DesiredState` snapshot.
+- The encoder zero (`CONF:ENC:ZERO`) lives in firmware RAM and cannot be reapplied. A reconnect compares the firmware boot time (`SYST:UPTIME?`) with the previous link; on a restart `DataController.encoder_zero_lost` fires, the host detector offset is reset, the status bar warns and the guide asks for the zero again.
 - Every `frame_ready` is flushed to an append-only session journal (`~/.polarisation-ui/sessions/<ts>/journal.csv`) with `fsync` every ~1 s, so recorded data is durable across crashes or unrecoverable disconnects. Explicit Save exports the journal to the user's chosen file.
 - `connection_lost` (backoff cap exhausted) is terminal → modal dialog with "Export partial data" pointing at the journal.
 - Orphan journals are detected on startup and surfaced for recovery export.

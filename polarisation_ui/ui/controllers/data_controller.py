@@ -133,6 +133,8 @@ class DataController(QObject):
     retry_connecting = Signal(int, float)  # (attempt_number, delay_seconds)
     # Signal emitted when the connection is re-established after errors
     reconnect_succeeded = Signal()
+    # the firmware restarted during a reconnect: its encoder zero is gone
+    encoder_zero_lost = Signal()
     # Signal emitted when max errors are reached and we stop trying
     connection_lost = Signal()
 
@@ -227,8 +229,9 @@ class DataController(QObject):
 
         # Host-side detector angle offset in degrees, applied after the firmware
         # zero.  0.0 for normal zeroing, 180.0 when the 180°-calibration button
-        # was used.  Survives reconnects (firmware zero is reapplied from
-        # DesiredState; this offset completes the reference frame).
+        # was used.  Survives a reconnect as long as the firmware kept running; the
+        # firmware zero lives in its RAM, so a firmware restart drops both
+        # (encoder_zero_lost).
         self._detector_offset_deg: float = 0.0
 
         # Active detector calibration profile; None when not loaded.
@@ -929,6 +932,13 @@ class DataController(QObject):
         self._diag_timer.start(self._diag_interval_ms)
         self.reconnect_succeeded.emit()
         Debug.info("Reconnected successfully")
+        if self.device_manager.firmware_restarted:
+            # The firmware forgot the encoder zero: the angles are raw again and the
+            # host-side detector offset completes a reference frame that is gone.
+            self._detector_offset_deg = 0.0
+            self.clear_det_buffer()
+            self._sample_buffer.clear()
+            self.encoder_zero_lost.emit()
 
     @Slot()
     def _on_reconnect_failed(self) -> None:

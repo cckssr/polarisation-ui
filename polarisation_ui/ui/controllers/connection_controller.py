@@ -48,6 +48,7 @@ class ConnectionController(QObject):
     ports_changed = Signal(list)  # list[str]
     zero_failed = Signal(str, str)  # dialog title, text
     zeroed = Signal(str)  # "sample" or "detector": that encoder was zeroed successfully
+    zero_lost = Signal()  # the firmware restarted: both encoders must be zeroed again
     persist_requested = Signal()
 
     def __init__(
@@ -79,6 +80,7 @@ class ConnectionController(QObject):
         data.error_occurred.connect(self._on_data_error)
         data.retry_connecting.connect(self._on_retry)
         data.reconnect_succeeded.connect(self._on_reconnected)
+        data.encoder_zero_lost.connect(self._on_zero_lost)
         data.connection_lost.connect(self._on_lost)
 
     # ---- helpers -------------------------------------------------------------------------
@@ -276,6 +278,13 @@ class ConnectionController(QObject):
         self._status.success(self._m("reconnected"))
         self.link_state_changed.emit("connected")
         Debug.info("Reconnect: status restored")
+
+    @Slot()
+    def _on_zero_lost(self) -> None:
+        """The firmware restarted during the reconnect and forgot the encoder zero."""
+        self._status.warning(self._m("zero_lost"))
+        self.persist_requested.emit()  # the detector offset was reset with the zero
+        self.zero_lost.emit()
 
     @Slot()
     def _on_lost(self) -> None:

@@ -193,6 +193,16 @@ def test_the_link_dropping_triggers_reconnect_states_then_permanent_loss(
     assert status.calls[-1][0] == "error"
 
 
+def test_a_restarted_firmware_warns_that_the_zero_is_lost(online, record) -> None:
+    ctx = online
+    status = record(ctx.status.message)
+    lost = record(ctx.connection.zero_lost)
+    persist = record(ctx.connection.persist_requested)
+    ctx.data.encoder_zero_lost.emit()
+    assert len(lost) == 1 and len(persist) == 1
+    assert status.last() == ("warning", ctx.config.message("connection.zero_lost"))
+
+
 def test_zeroing_the_sample_encoder_reports_success(online, record) -> None:
     ctx = online
     status = record(ctx.status.message)

@@ -1234,6 +1234,7 @@
       "read_error": "Lesefehler: {error}",
       "reconnecting": "Verbindung unterbrochen – Wiederverbindung wird versucht...",
       "reconnected": "Verbindung wiederhergestellt",
+      "zero_lost": "Der Arduino wurde neu gestartet und hat den Nullpunkt der Winkelgeber verloren – bitte beide Achsen neu nullen.",
       "reconnect_attempt_failed": "Wiederverbindung fehlgeschlagen (Versuch {attempt})",
       "lost": "Verbindung verloren – bitte Arduino neu verbinden",
       "zero_failed_title": "Nullsetzen fehlgeschlagen",

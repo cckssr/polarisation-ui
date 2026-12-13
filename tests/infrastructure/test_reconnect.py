@@ -26,6 +26,7 @@ def _make_device_manager(connected: bool = True, reconnect_result: bool = True) 
     dm.reconnect_encoders.return_value = reconnect_result
     dm.get_firmware_version.return_value = "2.0.0"
     dm.get_desired_state.return_value = DesiredState()
+    dm.firmware_restarted = False
     return dm
 
 
@@ -128,6 +129,8 @@ class TestDeviceManagerReconnect:
         dm._encoder_status.port = "/dev/fake"
         dm._encoder_status.baudrate = 115200
         dm._desired_state = DesiredState(adc_gain=8)
+        dm._boot_time_s = None
+        dm.firmware_restarted = False
 
         mock_device = MagicMock()
         mock_device.adc = MagicMock()
@@ -407,3 +410,69 @@ class TestPtyDisconnection:
             "MockArduino run loop raised an uncaught exception during "
             f"kill_pty(): {[e.exc_value for e in thread_exceptions]}"
         )
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="PTY not available on Windows")
+class TestFirmwareRestart:
+    """The encoder zero lives in firmware RAM: a reconnect must notice a restarted board."""
+
+    def test_a_reconnect_to_the_running_firmware_keeps_the_zero(self):
+        from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
+        from polarisation_ui.infrastructure.mocks import MockArduino
+
+        mock = MockArduino()
+        port = mock.start()
+        dm = GoniometerDeviceManager()
+        try:
+            assert dm.connect_encoders(port=port)
+            assert dm.reconnect_encoders()
+            assert dm.firmware_restarted is False
+        finally:
+            dm.disconnect_all()
+            mock.stop()
+
+    def test_a_replugged_board_has_lost_the_zero(self):
+        from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
+        from polarisation_ui.infrastructure.mocks import MockArduino
+
+        before = MockArduino()
+        port = before.start()
+        before._start_time -= 60.0  # the board has been running for a minute
+        dm = GoniometerDeviceManager()
+        after = MockArduino()
+        try:
+            assert dm.connect_encoders(port=port)
+            before.kill_pty()  # cable pulled
+            new_port = after.start()  # plugged back in: a fresh boot
+            dm._encoder_status.port = new_port
+            assert dm.reconnect_encoders()
+            assert dm.firmware_restarted is True
+        finally:
+            dm.disconnect_all()
+            before.stop()
+            after.stop()
+
+    def test_the_data_controller_drops_the_zero_after_a_restart(self):
+        from PySide6.QtWidgets import QApplication
+
+        from polarisation_ui.ui.controllers.data_controller import DataController
+
+        QApplication.instance() or QApplication(sys.argv)
+        dm = _make_device_manager()
+        dc = DataController(dm, use_mock_intensity=True)
+        try:
+            dc.set_detector_offset(180.0)
+            dc._sample_buffer.extend([1.0, 2.0])
+            lost: list[bool] = []
+            dc.encoder_zero_lost.connect(lambda: lost.append(True))
+
+            dc._on_reconnect_success()
+            assert lost == [] and dc.detector_offset_deg == 180.0
+
+            dm.firmware_restarted = True
+            dc._on_reconnect_success()
+            assert lost == [True]
+            assert dc.detector_offset_deg == 0.0
+            assert not dc._sample_buffer
+        finally:
+            dc.cleanup()

@@ -80,6 +80,7 @@ class GuideController(QObject):
         connection.link_state_changed.connect(self._on_link_state)
         connection.lost.connect(self._on_lost)
         connection.zeroed.connect(self._on_zeroed)
+        connection.zero_lost.connect(self._forget_zero)
         data.calibration_voltage_updated.connect(self._on_raw_voltage)  # raw, not tared
         data.diagnostics_updated.connect(self._on_diagnostics)
         detector.pdtia_id_changed.connect(self.refresh)
@@ -185,9 +186,15 @@ class GuideController(QObject):
         if connected:
             self._lost = False
             self._reconnecting = False
+            self.refresh()
         else:  # the encoder zero is firmware RAM: a new link may lose it
-            for tabs in self._zeroed.values():
-                tabs.clear()
+            self._forget_zero()
+
+    @Slot()
+    def _forget_zero(self) -> None:
+        """The firmware lost its encoder zero: every experiment has to zero again."""
+        for tabs in self._zeroed.values():
+            tabs.clear()
         self.refresh()
 
     @Slot(str)

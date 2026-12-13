@@ -54,6 +54,7 @@ def controller(qapp):
     dm.query_diagnostics.return_value = None
     dm.get_encoder_status.return_value = MagicMock(port=None)
     dm.connect_encoders.return_value = True
+    dm.firmware_restarted = False
 
     ctrl = DataController(dm, use_mock_intensity=True)
     yield ctrl, dm

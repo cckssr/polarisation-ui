@@ -191,6 +191,16 @@ def test_a_disconnect_forgets_the_encoder_zero(online) -> None:
     assert ISSUE_LINK_LOST not in guide.step.issues  # the user disconnected on purpose
 
 
+def test_a_firmware_restart_forgets_the_encoder_zero(online) -> None:
+    guide = online.guide
+    _tabs(guide, "brewster")
+    online.connection.zero_sample()
+    online.connection.zero_detector()
+    assert guide.state().sample_zeroed and guide.state().detector_zeroed
+    online.data.encoder_zero_lost.emit()
+    assert not guide.state().sample_zeroed and not guide.state().detector_zeroed
+
+
 def test_a_lost_link_and_a_reconnect_are_reported(online) -> None:
     guide = online.guide
     online.connection.link_state_changed.emit("reconnecting")

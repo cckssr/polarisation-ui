@@ -563,6 +563,16 @@ class DualEncoderArduino:
             return None
         return self._device.read_value(timeout=self.timeout, return_type="str")
 
+    def query_uptime_ms(self) -> int | None:
+        """SYST:UPTIME? — milliseconds since the firmware booted; None if unreadable."""
+        if not self._device.send_command("SYST:UPTIME?", add_newline=True):
+            return None
+        response = self._device.read_value(timeout=self.timeout, return_type="str")
+        try:
+            return int(str(response).strip())
+        except (TypeError, ValueError):
+            return None
+
     def query_idn(self) -> str | None:
         """*IDN? — identification string."""
         if not self._device.send_command("*IDN?", add_newline=True):
