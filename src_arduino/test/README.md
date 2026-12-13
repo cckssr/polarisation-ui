@@ -34,6 +34,7 @@ Testet die SCPI-Befehlsanalyse:
 - Case-Insensitivität
 - Whitespace-Handling
 - Multiple Parameter (`CONF:SRC ENC:A,ADC,PDTIA`)
+- Gültige PD-TIA-IDs für `CONF:PDTIA:ID` (`pdtia_id.inc`)
 
 ## Wie Tests funktionieren
 

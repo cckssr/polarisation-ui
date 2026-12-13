@@ -1292,7 +1292,12 @@
       "dark_offset_set": "Dunkelstrom-Offsets gesetzt – {offsets}",
       "dark_offset_stage": "Gain {stage}: {offset_mV:.3f} mV",
       "dark_tare_while_measuring": "Der Dunkelstrom kann nicht während einer Messung gemessen werden – bitte zuerst „Stop“ klicken.",
-      "dark_tare_failed": "Dunkelstrommessung abgebrochen (Gainstufe ließ sich nicht schalten oder die Verbindung wurde getrennt). Bitte erneut messen."
+      "dark_tare_failed": "Dunkelstrommessung abgebrochen (Gainstufe ließ sich nicht schalten oder die Verbindung wurde getrennt). Bitte erneut messen.",
+      "pdtia_id_from_arduino": "PD-TIA {device_id} aus dem Arduino übernommen",
+      "pdtia_id_unknown": "Der Arduino meldet die PD-TIA {device_id}, die nicht in der Geräteliste steht – bitte den Photodetektor prüfen",
+      "pdtia_id_stored": "PD-TIA {device_id} im Arduino gespeichert",
+      "pdtia_id_store_failed": "PD-TIA {device_id} konnte nicht im Arduino gespeichert werden",
+      "pdtia_id_store_unsupported": "Die Arduino-Firmware {version} kann die PD-TIA nicht speichern (ab Version 2.2.0)"
     },
     "measurement": {
       "started": "Messung gestartet",

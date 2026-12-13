@@ -89,7 +89,7 @@ PySide6 widgets and controllers. Thin event handlers — logic lives in controll
 - `windows/main_window.py` — `MainWindow(config, simulate, persist)`: toolbar, left dock `dockControls` (Arduino, sample/detector stage, KDC101, detector panels), right dock `dockMeasurement` (guide, readouts + gain, measurement, save panels), central experiment tabs, bottom `dockEventLog`; layout persisted per profile in `QSettings`. `windows/auxiliary_windows.py` opens the dialogs below.
 - `launcher.py` — `Launcher` builds the window for a profile and rebuilds it on a profile switch (reconnects devices). `profile.py` — `apply_profile`, `profile_roots`.
 - `context.py` — `AppContext` (config + all controllers), `create(config, simulate, persist)`; `simulate=True` runs on `infrastructure/simulation.py::SimulatedBench` (mocks), also via `main.py --simulate`.
-- `controllers/` — `connection_controller.py` (Arduino), `kdc_controller.py`, `pm400_controller.py`, `detector_controller.py` (PD-TIA gain + auto-switch, calibration profile, dark tare over all gain stages), `measurement_controller.py` (start/stop/reset, file name, save), `session_controller.py` (session state, orphan journals), `status.py` (`StatusHub`), `guide_controller.py` (student-guide state → `step_changed`), `data_controller.py` (`DataController`, 10 Hz poll, Qt signals `frame_ready`, `angles_updated`, `intensity_updated`, `power_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, …). Controllers never touch widgets.
+- `controllers/` — `connection_controller.py` (Arduino), `kdc_controller.py`, `pm400_controller.py`, `detector_controller.py` (PD-TIA gain + auto-switch, PD-TIA id synced with the Arduino's flash, calibration profile, dark tare over all gain stages), `measurement_controller.py` (start/stop/reset, file name, save), `session_controller.py` (session state, orphan journals), `status.py` (`StatusHub`), `guide_controller.py` (student-guide state → `step_changed`), `data_controller.py` (`DataController`, 10 Hz poll, Qt signals `frame_ready`, `angles_updated`, `intensity_updated`, `power_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, …). Controllers never touch widgets.
 - `widgets/panels/` — one Designer form + thin `QGroupBox` class per dock panel (signals + setters, no device access).
 - `widgets/tab_host.py` — tab creation, module gating, `hidden_tabs`, required stream sources, event fan-out. `widgets/plot_tab_base.py`, `widgets/tab_registry.py`, `widgets/tab_title.py` (`TabTitle` descriptor → `ui.tabs.<tab_id>`).
 - `widgets/tabs/` — `brewster_tab.py`, `malus_tab.py`, `waveplate_tab.py` (requires `kdc101`), `ellipsometry_tab.py` (physics in `core/ellipsometry.py`), `power_drift_tab.py`.
@@ -148,25 +148,26 @@ pio device monitor         # serial monitor (for manual SCPI)
 
 ## SCPI Reference
 
-The Arduino firmware (v2.1.0) speaks SCPI-style commands over USB serial. **Source of truth: `src_arduino/src/scpi.cpp`** — do not duplicate the full tree here; full documentation is in `docs/scpi-reference.md`. Clients must check `SYST:VERS?` on connect and reject firmware `< 2.0.0` with `IncompatibleFirmwareError`.
+The Arduino firmware (v2.2.0) speaks SCPI-style commands over USB serial. **Source of truth: `src_arduino/src/scpi.cpp`** — do not duplicate the full tree here; full documentation is in `docs/scpi-reference.md`. Clients must check `SYST:VERS?` on connect and reject firmware `< 2.0.0` with `IncompatibleFirmwareError`.
 
-Top-level subsystems (as implemented in firmware 2.1.0):
+Top-level subsystems (as implemented in firmware 2.2.0):
 
-| Subsystem                                                           | Purpose                            | Example                 |
-| ------------------------------------------------------------------- | ---------------------------------- | ----------------------- |
-| `*IDN?`, `*RST`, `*CLS`, `*TST?`, `*OPC`, `*OPC?`, `*WAI`           | IEEE 488.2 common                  | `*IDN?`                 |
-| `MEAS:ENC:ANGL?`, `MEAS:ENC:MAGN?`                                  | One-shot encoder reads             | `MEAS:ENC:ANGL? BOTH`   |
-| `MEAS:ADC:VOLT?`, `MEAS:ADC:TEMP?`, `MEAS:ALL?`                     | One-shot ADC reads                 | `MEAS:ADC:VOLT?`        |
-| `CONF:ENC:ZERO`, `CONF:ENC:ERR`                                     | Encoder config (zero, error-clear) | `CONF:ENC:ZERO A`       |
-| `CONF:ADC:MUX/GAIN/RATE/MODE/FIR/VREF/TEMP/PWR`                     | ADS1220 config                     | `CONF:ADC:VREF EXT`     |
-| `CONF:PDTIA:GAIN`                                                   | PD-TIA discrete gain stage         | `CONF:PDTIA:GAIN 2`     |
-| `CONF:SRC`, `CONF:RATE`                                             | Streaming sources and rate         | `CONF:SRC ENC:BOTH,ADC` |
-| `INIT:CONT ON/OFF`, `INIT`, `ABOR`                                  | Stream control                     | `INIT:CONT ON`          |
-| `FETC:ENC:ANGL?`, `FETC:ADC:VOLT?`, `FETC:ALL?`                     | Fetch last frame (aliases MEAS:*)  | `FETC:ALL?`             |
-| `READ?`, `READ? ADC`, `READ? ADC:T`                                 | Arm and fetch                      | `READ?`                 |
-| `SENS:ADC:*?`, `SENS:PDTIA:GAIN?`, `SENS:SRC?`, `SENS:RATE?`        | Query current config               | `SENS:ADC:VREF?`        |
-| `SYST:ERR?`, `SYST:VERS?`, `SYST:UPTIME?`, `SYST:HELP?`, `SYST:DEB` | System/error/version               | `SYST:ERR?`             |
-| `DIAG:ENC?`, `DIAG:ADC?`, `DIAG:PDTIA?`, `DIAG:SELF?`               | Diagnostics                        | `DIAG:ADC?`             |
+| Subsystem                                                                      | Purpose                            | Example                 |
+| ------------------------------------------------------------------------------ | ---------------------------------- | ----------------------- |
+| `*IDN?`, `*RST`, `*CLS`, `*TST?`, `*OPC`, `*OPC?`, `*WAI`                      | IEEE 488.2 common                  | `*IDN?`                 |
+| `MEAS:ENC:ANGL?`, `MEAS:ENC:MAGN?`                                             | One-shot encoder reads             | `MEAS:ENC:ANGL? BOTH`   |
+| `MEAS:ADC:VOLT?`, `MEAS:ADC:TEMP?`, `MEAS:ALL?`                                | One-shot ADC reads                 | `MEAS:ADC:VOLT?`        |
+| `CONF:ENC:ZERO`, `CONF:ENC:ERR`                                                | Encoder config (zero, error-clear) | `CONF:ENC:ZERO A`       |
+| `CONF:ADC:MUX/GAIN/RATE/MODE/FIR/VREF/TEMP/PWR`                                | ADS1220 config                     | `CONF:ADC:VREF EXT`     |
+| `CONF:PDTIA:GAIN`                                                              | PD-TIA discrete gain stage         | `CONF:PDTIA:GAIN 2`     |
+| `CONF:PDTIA:ID`                                                                | PD-TIA device id in NVS flash      | `CONF:PDTIA:ID E20057`  |
+| `CONF:SRC`, `CONF:RATE`                                                        | Streaming sources and rate         | `CONF:SRC ENC:BOTH,ADC` |
+| `INIT:CONT ON/OFF`, `INIT`, `ABOR`                                             | Stream control                     | `INIT:CONT ON`          |
+| `FETC:ENC:ANGL?`, `FETC:ADC:VOLT?`, `FETC:ALL?`                                | Fetch last frame (aliases MEAS:*)  | `FETC:ALL?`             |
+| `READ?`, `READ? ADC`, `READ? ADC:T`                                            | Arm and fetch                      | `READ?`                 |
+| `SENS:ADC:*?`, `SENS:PDTIA:GAIN?`, `SENS:PDTIA:ID?`, `SENS:SRC?`, `SENS:RATE?` | Query current config               | `SENS:ADC:VREF?`        |
+| `SYST:ERR?`, `SYST:VERS?`, `SYST:UPTIME?`, `SYST:HELP?`, `SYST:DEB`            | System/error/version               | `SYST:ERR?`             |
+| `DIAG:ENC?`, `DIAG:ADC?`, `DIAG:PDTIA?`, `DIAG:SELF?`                          | Diagnostics                        | `DIAG:ADC?`             |
 
 Streaming frame format: `DATA:FRAME seq=<n>,tsMs=<ms>,angA=<deg>,angB=<deg>,adcV=<V>,adcT=<C>,pdGain=<n>,stat=<flags>` (only sources enabled by `CONF:SRC` are included; `seq`, `tsMs`, and `stat` are always present).
 
@@ -292,6 +293,7 @@ Key files:
 - `src/scpi.cpp` / `scpi.h` — SCPI parser and command dispatcher (source of truth for the protocol).
 - `src/encoder.cpp` / `encoder.h` — AS5048A handlers.
 - `src/state.cpp` / `state.h` — `ErrorQueue`, `AcqStats`, `StreamConfig`, `AppState`.
+- `src/settings_store.cpp` / `settings_store.h` — settings kept in NVS flash (the PD-TIA id); `src/pdtia_id.inc` validates the id (shared with the native test like `scpi_parse.inc`).
 - `src/config.h` — pins, firmware identity, baud rate, `FW_VERSION`.
 - `lib/AS5048A/` — SPI encoder driver.
 - `lib/ADS1220/` — ADS1220 driver (wired into SCPI; all `CONF:ADC:*` / `MEAS:ADC:*` / `DIAG:ADC?` commands are implemented).

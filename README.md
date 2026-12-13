@@ -29,7 +29,7 @@ Experiments supported out of the box: Malus's Law, Brewster's angle, and wave pl
 
 | Component            | Role                                                      | Interface         |
 | -------------------- | --------------------------------------------------------- | ----------------- |
-| Arduino Nano ESP32   | SCPI 2.1.0 host — runs firmware in `src_arduino/`         | USB serial        |
+| Arduino Nano ESP32   | SCPI 2.2.0 host — runs firmware in `src_arduino/`         | USB serial        |
 | AS5048A (encoder A)  | 14-bit magnetic rotary encoder — sample/polariser stage   | SPI → Arduino     |
 | AS5048A (encoder B)  | 14-bit magnetic rotary encoder — detector/analyser arm    | SPI → Arduino     |
 | ADS1220              | 24-bit delta-sigma ADC — photodiode transimpedance output | SPI → Arduino     |
@@ -138,6 +138,8 @@ polarisation-ui --debug-only
 
 The main window has the device panels (Arduino, sample and detector stage, KDC101, detector PD-TIA/PM400) in the left dock, the live readouts with the gain buttons, measurement control and saving in the right dock, the experiment tabs in the centre and the event log at the bottom. Docks can be collapsed from the toolbar; the layout is remembered per profile, F11 toggles full screen. The toolbar switches between the `Experte` and `Praktikum` profiles at run time (devices are reconnected). Select the serial port of the Arduino Nano ESP32 in the Arduino panel and click Verbinden; the default baud rate is 115200.
 
+**Photodetector id.** The Arduino stores the id of the PD-TIA it is wired to in its flash (firmware ≥ 2.2.0, `CONF:PDTIA:ID`). On connect the detector panel selects that PD-TIA and its newest calibration profile; picking another PD-TIA while connected writes it to the Arduino. The ids on offer come from `pdtia.device_ids` in `config.json`.
+
 **Dark current (Dunkelstrom nullen).** With the detector covered, one tare measures the dark offset of all four PD-TIA gain stages in a row: it switches to each stage, waits `pdtia.dark_tare.settle_ms` for the amplifier to settle, averages `pdtia.dark_tare.samples_per_gain` readings and finally returns to the previous stage (AUTO gain pauses meanwhile). From then on the offset of the active stage is subtracted, so a manual or AUTO gain change needs no new tare. _Offset zurücksetzen_ clears all stages.
 
 **Student guide (Anleitung).** The toolbar action _Anleitung_ shows a step-by-step guide at the top of the right dock, where status messages cannot cover it. It names the active experiment and the step ("Malus · Schritt 4 von 9"), explains it, says what comes next and lists the problems that matter for this experiment: a dropped or lost Arduino link, a saturated detector, an encoder fault, a missing motorised polariser, a missing power calibration (Ellipsometrie) or unsaved points of another experiment. Steps: connect the Arduino, choose the group, choose the experiment tab, the setup of that experiment (photodetector, dark current, zero of the stages — only where the experiment needs it), start, record points, stop, save. The program stays open between experiments: after saving, the next tab asks for its own zero again where it needs one, while the connection, group, detector and dark current carry over, and _Ablauf_ unfolds the checklist and the state of every experiment of the session (saved, unsaved, not measured, waiting for a device). The controls of the current step get a frame and a light tint in the system highlight colour; _Zeigen_ opens the dock or tab page of that control, scrolls to it and shows the hint beside it, and _Überspringen_ skips an optional setup step for the current experiment. The guide follows the application state, so it never blocks anything. It is on in the `Praktikum` profile and off in `Experte` (`guide.enabled`).
@@ -240,7 +242,7 @@ The application is organised into three strictly separated layers:
 ### Data Flow
 
 ```ascii
-Arduino Nano ESP32 (SCPI 2.1.0 over USB serial)
+Arduino Nano ESP32 (SCPI 2.2.0 over USB serial)
   ↓
 DualEncoderArduino  ← parses SCPI responses, drives ADCClient
   ↓
@@ -257,7 +259,7 @@ Controllers → MainWindow panels, PlotTabBase subclasses (MalusTab, BrewsterTab
 
 ### Testing
 
-The test suite runs against `MockArduino` — a PTY-based SCPI 2.1.0 simulator that produces Malus-law-correct intensity without real hardware.
+The test suite runs against `MockArduino` — a PTY-based SCPI 2.2.0 simulator that produces Malus-law-correct intensity without real hardware.
 
 ```bash
 # All tests

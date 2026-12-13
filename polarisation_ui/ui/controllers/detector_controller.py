@@ -38,7 +38,7 @@ class DetectorController(QObject):
     gain_auto_changed = Signal(bool)  # AUTO gain-select toggled from outside the buttons
     active_detector_changed = Signal(str)  # core.detector.DETECTOR_*
     profile_changed = Signal(str)  # stem of the selected calibration profile, "" for none
-    pdtia_id_changed = Signal(str)  # PD-TIA device id restored from a session
+    pdtia_id_changed = Signal(str)  # PD-TIA id restored from a session or read from the Arduino
     dark_tare_busy = Signal(bool)
     # the dark-tare controls are locked: a tare runs, or a measurement records (no tare in it)
     dark_tare_locked = Signal(bool)
@@ -67,6 +67,10 @@ class DetectorController(QObject):
         self._calibration_profile: PowerCalibrationProfile | None = None
         self._profile_name = ""
         self._pdtia_id = ""
+        # True once the id was chosen on purpose (picked, restored from a session or read from
+        # the Arduino) rather than being the selector's first entry: only such an id is
+        # written to an Arduino that has none stored yet.
+        self._pdtia_id_confirmed = False
         # True once the profile was auto-selected for the current PD-TIA id; reset when the id
         # changes so a new id triggers the auto-selection again.
         self._pdtia_auto_cal_done = False
@@ -208,6 +212,7 @@ class DetectorController(QObject):
             if not (1 <= stage <= 4):
                 stage = 1  # always ensure a gain is active
         self.apply_gain(stage)
+        self._sync_pdtia_id_with_arduino()
 
         if self._pdtia_id and not self._pdtia_auto_cal_done:
             self._auto_select_calibration_for_id(self._pdtia_id)
@@ -266,18 +271,59 @@ class DetectorController(QObject):
 
     @Slot(str)
     def set_pdtia_id(self, device_id: str) -> None:
-        """The user picked another PD-TIA: re-run the profile auto-selection for it."""
+        """The user picked another PD-TIA: store it in the Arduino, re-run the auto-selection."""
         self._pdtia_id = device_id
+        self._pdtia_id_confirmed = bool(device_id)
         self._pdtia_auto_cal_done = False
         self.persist_requested.emit()
         if self._connection.is_connected and device_id:
+            self._store_pdtia_id(device_id)
             self._auto_select_calibration_for_id(device_id)
 
     def restore_pdtia_id(self, device_id: str) -> None:
         """Select a remembered id without triggering the auto-selection."""
         if device_id in self.pdtia_ids:
             self._pdtia_id = device_id
+            self._pdtia_id_confirmed = True
             self.pdtia_id_changed.emit(device_id)
+
+    def _sync_pdtia_id_with_arduino(self) -> None:
+        """On connect: take over the id the Arduino stores, or store a chosen one in it.
+
+        The Arduino is wired to one PD-TIA, so its stored id wins over the selection; an
+        Arduino without a stored id gets the selection only if it was chosen on purpose.
+        """
+        stored = self._data.device_manager.get_pdtia_id()
+        if stored is None:  # firmware < 2.2.0 or the query failed
+            return
+        if not stored:
+            if self._pdtia_id_confirmed and self._pdtia_id:
+                self._store_pdtia_id(self._pdtia_id)
+            return
+        match = next((i for i in self.pdtia_ids if i.upper() == stored.upper()), None)
+        if match is None:
+            self._status.warning(self._m("pdtia_id_unknown", device_id=stored))
+            return
+        self._pdtia_id_confirmed = True
+        if match == self._pdtia_id:
+            return
+        self._pdtia_id = match
+        self._pdtia_auto_cal_done = False
+        self.pdtia_id_changed.emit(match)
+        self.persist_requested.emit()
+        self._status.info(self._m("pdtia_id_from_arduino", device_id=match))
+
+    def _store_pdtia_id(self, device_id: str) -> None:
+        """Write ``device_id`` to the Arduino's flash and report the outcome."""
+        dm = self._data.device_manager
+        if not dm.supports_pdtia_id:
+            self._status.info(
+                self._m("pdtia_id_store_unsupported", version=dm.get_firmware_version())
+            )
+        elif dm.set_pdtia_id(device_id):
+            self._status.info(self._m("pdtia_id_stored", device_id=device_id))
+        else:
+            self._status.error(self._m("pdtia_id_store_failed", device_id=device_id))
 
     def _auto_select_calibration_for_id(self, device_id: str) -> None:
         """Select the newest profile whose filename contains ``device_id`` (once per id)."""

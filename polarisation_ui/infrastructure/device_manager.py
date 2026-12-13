@@ -445,6 +445,41 @@ class GoniometerDeviceManager:
             return None
         return None if result is None else result["stage"]
 
+    def get_pdtia_id(self) -> str | None:
+        """The PD-TIA device id stored in the Arduino ("" for none).
+
+        None when no Arduino is connected, its firmware cannot store an id (< 2.2.0)
+        or the query failed.
+        """
+        device = self.get_encoder_device()
+        if device is None:
+            return None
+        try:
+            return device.adc.get_pdtia_id()
+        except Exception as e:
+            Debug.error(f"Error querying the PD-TIA id: {e}")
+            return None
+
+    def set_pdtia_id(self, device_id: str) -> bool:
+        """Store ``device_id`` in the Arduino's flash; True once the write is confirmed."""
+        device = self.get_encoder_device()
+        if device is None:
+            return False
+        try:
+            ok = device.adc.set_pdtia_id(device_id)
+        except Exception as e:
+            Debug.error(f"Error storing the PD-TIA id: {e}")
+            return False
+        if ok:
+            Debug.info(f"PD-TIA id {device_id} stored in the Arduino")
+        return ok
+
+    @property
+    def supports_pdtia_id(self) -> bool:
+        """True when the connected Arduino can store a PD-TIA device id."""
+        device = self.get_encoder_device()
+        return device is not None and device.adc.supports_pdtia_id
+
     def zero_both_encoders(self) -> bool:
         """Thin alias: zero both encoder stages."""
         return self.zero_encoder("BOTH")

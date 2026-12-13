@@ -19,6 +19,8 @@ SCPI 2.0.0 command subset used by this client:
     CONF:ADC:TEMP ON|OFF                Enable temperature channel
     CONF:PDTIA:GAIN <stage>             PD-TIA discrete gain stage
     CONF:PDTIA:GAIN?                    Query current stage + GPIO bit pattern
+    CONF:PDTIA:ID <id>                  Store the PD-TIA device id in flash (fw >= 2.2.0)
+    CONF:PDTIA:ID?                      Query the stored id, quoted ("" for none)
     CONF:SRC <src>[,<src>...]           Streaming source set (e.g. ENC:BOTH,ADC,DIAG)
     CONF:RATE <hz>                      Streaming rate
     INIT:CONT ON|OFF                    Arm / disarm streaming
@@ -34,6 +36,7 @@ Architecture: pure Python — no PySide6, no serial imports beyond pyserial.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Literal
@@ -131,6 +134,12 @@ class DesiredState:
         }
 
 
+# Firmware that keeps the PD-TIA device id in its flash (CONF:PDTIA:ID).
+PDTIA_ID_MIN_FIRMWARE = (2, 2)
+# What CONF:PDTIA:ID accepts; the firmware upper-cases the parameter first.
+PDTIA_ID_PATTERN = re.compile(r"[A-Z0-9_-]{1,16}")
+
+
 # ── ADC client facet ──────────────────────────────────────────────────────────
 class ADCClient:
     """ADC sub-interface of DualEncoderArduino.
@@ -192,6 +201,42 @@ class ADCClient:
             Debug.error(f"Failed to parse CONF:PDTIA:GAIN? response: '{raw}' ({e})")
             return None
 
+    @property
+    def supports_pdtia_id(self) -> bool:
+        """True when the firmware keeps a PD-TIA device id in its flash (>= 2.2.0)."""
+        return self._dev.firmware_at_least(PDTIA_ID_MIN_FIRMWARE)
+
+    def get_pdtia_id(self) -> str | None:
+        """CONF:PDTIA:ID? — the stored PD-TIA id ("" for none); None if unsupported or unread."""
+        if not self.supports_pdtia_id:
+            return None
+        if not self._dev._device.send_command("CONF:PDTIA:ID?", add_newline=True):
+            return None
+        raw = self._dev._device.read_value(timeout=self._dev.timeout, return_type="str")
+        if raw is None:
+            return None
+        text = str(raw).strip()
+        if len(text) < 2 or not (text.startswith('"') and text.endswith('"')):
+            Debug.error(f"Unexpected CONF:PDTIA:ID? response: '{raw}'")
+            return None
+        return text[1:-1]
+
+    def set_pdtia_id(self, device_id: str) -> bool:
+        """CONF:PDTIA:ID — store ``device_id`` in the Arduino's flash.
+
+        Returns True only when reading the id back confirms the write, because the
+        command itself has no response. Ids are stored upper-case.
+        """
+        if not self.supports_pdtia_id:
+            return False
+        wanted = device_id.upper()
+        if not PDTIA_ID_PATTERN.fullmatch(wanted):
+            Debug.error(f"PD-TIA id '{device_id}' cannot be stored (A-Z 0-9 - _, 1-16 chars)")
+            return False
+        if not self._dev._send_command_no_response(f"CONF:PDTIA:ID {wanted}"):
+            return False
+        return self.get_pdtia_id() == wanted
+
     def read_voltage(self) -> float | None:
         """One-shot ADC voltage read via MEAS:ADC:VOLT?; returns volts or None.
 
@@ -250,6 +295,14 @@ class DualEncoderArduino:
     def firmware_version(self) -> str:
         """Firmware version string reported by *IDN? at connect(), or 'unknown'."""
         return self._firmware_version
+
+    def firmware_at_least(self, version: tuple[int, int]) -> bool:
+        """True when the connected firmware's (major, minor) is at least ``version``."""
+        try:
+            major, minor, *_rest = self._firmware_version.split(".")
+            return (int(major), int(minor)) >= version
+        except ValueError:
+            return False
 
     # ── Connection ────────────────────────────────────────────────────────────
 

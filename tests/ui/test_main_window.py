@@ -525,6 +525,25 @@ def test_the_pdtia_id_selector_feeds_the_detector_controller(window) -> None:
     assert window.ctx.detector.pdtia_id == combo.currentText()
 
 
+def test_the_pdtia_id_selector_shows_the_id_the_arduino_stores(qtbot, window) -> None:
+    combo = window.ui.detectorPanel.ui.comboPdtiaId
+    stored = combo.itemText(combo.count() - 1)
+    assert combo.currentText() != stored
+    window.ctx.simulation.arduino.pdtia_id = stored
+
+    with qtbot.waitSignal(window.ctx.data.frame_ready, timeout=5000):
+        window.ui.arduinoPanel.ui.buttonConnect.click()
+
+    assert combo.currentText() == stored
+    assert window.ctx.detector.pdtia_id == stored
+
+
+def test_picking_a_pdtia_id_in_the_selector_writes_it_to_the_arduino(connected) -> None:
+    combo = connected.ui.detectorPanel.ui.comboPdtiaId
+    combo.setCurrentIndex(combo.count() - 1)
+    assert connected.ctx.simulation.arduino.pdtia_id == combo.currentText()
+
+
 # ---- inline acquisition settings --------------------------------------------------------------
 
 

@@ -303,6 +303,102 @@ def test_restoring_a_pdtia_id_does_not_auto_select(ctx, tmp_path, record) -> Non
     assert ctx.detector.pdtia_id == "E2"
 
 
+# ---- PD-TIA id stored in the Arduino ---------------------------------------------------------
+
+
+def _connect(ctx, port, qtbot) -> None:
+    with qtbot.waitSignal(ctx.data.frame_ready, timeout=5000):
+        assert ctx.connection.connect_port(port)
+
+
+def test_connecting_takes_over_the_id_the_arduino_stores(
+    ctx, port, qtbot, tmp_path, record
+) -> None:
+    ctx.detector._profiles_dir = tmp_path
+    _profile(tmp_path, "cal_E1")
+    _profile(tmp_path, "cal_E2")
+    ctx.simulation.arduino.pdtia_id = "E2"
+    ctx.detector.init_pdtia_id("E1")
+    shown = record(ctx.detector.pdtia_id_changed)
+    persist = record(ctx.detector.persist_requested)
+    status = record(ctx.status.message)
+
+    _connect(ctx, port, qtbot)
+
+    assert ctx.detector.pdtia_id == "E2"
+    assert shown.calls == [("E2",)]
+    assert len(persist) >= 1
+    assert ("info", "PD-TIA E2 aus dem Arduino übernommen") in status.calls
+    assert ctx.detector.profile_name == "cal_E2"  # the calibration follows the taken-over id
+
+
+def test_an_id_the_arduino_stores_but_the_config_lacks_is_reported(
+    ctx, port, qtbot, record
+) -> None:
+    ctx.simulation.arduino.pdtia_id = "E9"
+    ctx.detector.init_pdtia_id("E1")
+    status = record(ctx.status.message)
+
+    _connect(ctx, port, qtbot)
+
+    assert ctx.detector.pdtia_id == "E1"
+    assert any(level == "warning" and "E9" in text for level, text in status.calls)
+
+
+def test_the_selectors_first_entry_is_not_written_to_an_empty_arduino(ctx, port, qtbot) -> None:
+    ctx.detector.init_pdtia_id("E1")
+    _connect(ctx, port, qtbot)
+    assert ctx.simulation.arduino.pdtia_id == ""
+
+
+def test_an_id_restored_from_the_session_is_written_to_an_empty_arduino(ctx, port, qtbot) -> None:
+    ctx.detector.restore_pdtia_id("E2")
+    _connect(ctx, port, qtbot)
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+    assert ctx.detector.pdtia_id == "E2"
+
+
+def test_picking_an_id_while_connected_stores_it_in_the_arduino(online, record) -> None:
+    ctx = online
+    status = record(ctx.status.message)
+    ctx.detector.set_pdtia_id("E2")
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+    assert ("info", "PD-TIA E2 im Arduino gespeichert") in status.calls
+
+
+def test_picking_an_id_while_disconnected_stores_it_at_the_next_connect(ctx, port, qtbot) -> None:
+    ctx.detector.set_pdtia_id("E2")
+    assert ctx.simulation.arduino.pdtia_id == ""
+    _connect(ctx, port, qtbot)
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+
+
+def test_a_failed_write_is_reported(online, record) -> None:
+    ctx = online
+    ctx.data.device_manager.set_pdtia_id = MagicMock(return_value=False)
+    status = record(ctx.status.message)
+    ctx.detector.set_pdtia_id("E2")
+    assert status.last() == ("error", "PD-TIA E2 konnte nicht im Arduino gespeichert werden")
+
+
+def test_older_firmware_keeps_the_selection_and_says_it_cannot_store_it(
+    ctx, port, qtbot, record
+) -> None:
+    ctx.simulation.arduino.set_firmware_version("2.1.0")
+    ctx.simulation.arduino.pdtia_id = "E2"  # unreachable for the host on this firmware
+    ctx.detector.init_pdtia_id("E1")
+    _connect(ctx, port, qtbot)
+    assert ctx.detector.pdtia_id == "E1"
+
+    status = record(ctx.status.message)
+    ctx.detector.set_pdtia_id("E1")
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+    assert status.calls[0] == (
+        "info",
+        "Die Arduino-Firmware 2.1.0 kann die PD-TIA nicht speichern (ab Version 2.2.0)",
+    )
+
+
 # ---- dark tare --------------------------------------------------------------------------------
 
 

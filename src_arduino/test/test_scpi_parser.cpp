@@ -66,6 +66,8 @@ public:
 
     int length() const { return value.length(); }
 
+    char charAt(int index) const { return value.at(index); }
+
     const char *c_str() const { return value.c_str(); }
 
     operator std::string() const { return value; }
@@ -76,6 +78,8 @@ public:
 
 // The real parser — same source scpi.cpp compiles into the firmware.
 #include "../src/scpi_parse.inc"
+// The PD-TIA id validator — same source scpi.cpp compiles.
+#include "../src/pdtia_id.inc"
 
 // ─── Tests ────────────────────────────────────────────────────────────────
 
@@ -186,6 +190,34 @@ void test_parse_sens_query(void)
     TEST_ASSERT_TRUE(isQuery);
 }
 
+void test_pdtia_id_accepts_upper_case_letters_digits_dash_and_underscore(void)
+{
+    TEST_ASSERT_TRUE(pdtiaIdValid("E20057"));
+    TEST_ASSERT_TRUE(pdtiaIdValid("PD-TIA_2"));
+    TEST_ASSERT_TRUE(pdtiaIdValid("ABCDEFGHIJKLMNOP"));
+}
+
+void test_pdtia_id_rejects_empty_too_long_and_other_characters(void)
+{
+    TEST_ASSERT_FALSE(pdtiaIdValid(""));
+    TEST_ASSERT_FALSE(pdtiaIdValid("ABCDEFGHIJKLMNOPQ"));
+    TEST_ASSERT_FALSE(pdtiaIdValid("E 20057"));
+    TEST_ASSERT_FALSE(pdtiaIdValid("\"E20057\""));
+    TEST_ASSERT_FALSE(pdtiaIdValid("E2,0057"));
+}
+
+void test_parse_keeps_the_pdtia_id_as_one_upper_case_param(void)
+{
+    String header, param;
+    bool isQuery;
+
+    scpiParse("CONF:PDTIA:ID e20057", header, param, isQuery);
+
+    TEST_ASSERT_EQUAL_STRING("CONF:PDTIA:ID", header.c_str());
+    TEST_ASSERT_EQUAL_STRING("E20057", param.c_str());
+    TEST_ASSERT_TRUE(pdtiaIdValid(param));
+}
+
 // ─── Main Test Runner ─────────────────────────────────────────────────────
 
 int main(void)
@@ -201,6 +233,9 @@ int main(void)
     RUN_TEST(test_parse_meas_encoder_both);
     RUN_TEST(test_parse_empty_line);
     RUN_TEST(test_parse_sens_query);
+    RUN_TEST(test_pdtia_id_accepts_upper_case_letters_digits_dash_and_underscore);
+    RUN_TEST(test_pdtia_id_rejects_empty_too_long_and_other_characters);
+    RUN_TEST(test_parse_keeps_the_pdtia_id_as_one_upper_case_param);
 
     return UNITY_END();
 }
