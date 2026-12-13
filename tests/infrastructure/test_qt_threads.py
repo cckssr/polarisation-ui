@@ -9,7 +9,6 @@ import time
 from unittest.mock import MagicMock
 
 import pytest
-
 from PySide6.QtCore import Qt
 
 from polarisation_ui.core.exceptions import KDC101Error
