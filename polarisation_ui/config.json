@@ -1440,6 +1440,8 @@
     "dialogs": {},
     "workers": {
       "aborted": "Abgebrochen",
+      "power_source_nd_curve": "(ND-Kennlinie)",
+      "power_source_target": "(Ziel {target:.3e} W)",
       "actuator_homing": "{actuator}: Referenzfahrt…",
       "actuator_homing_failed": "{actuator}: Referenzfahrt fehlgeschlagen: {error}",
       "actuator_move_failed": "{actuator}: Bewegung fehlgeschlagen: {error}",

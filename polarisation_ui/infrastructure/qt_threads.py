@@ -603,10 +603,14 @@ class AutoPowerCalibrationWorker(QThread):
                 done += 1
                 self.point_recorded.emit(gain, position, voltage_mean, achieved_power)
                 self.progress.emit(done, total)
+                source = (
+                    _msg("power_source_nd_curve")
+                    if p.power_from_nd_curve
+                    else _msg("power_source_target", target=target)
+                )
                 self.log.emit(
                     f"  θ={position:.2f}° | V={voltage_mean:.6f} V | "
-                    f"P={achieved_power:.3e} W "
-                    + ("(ND-Kennlinie)" if p.power_from_nd_curve else f"(Ziel {target:.3e} W)")
+                    f"P={achieved_power:.3e} W {source}"
                 )
                 idx += 1
 

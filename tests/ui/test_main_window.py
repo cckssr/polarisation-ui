@@ -901,7 +901,8 @@ def test_changes_are_persisted_after_the_start_up_checks(qtbot, config, persiste
 GERMAN_CHARS = re.compile(r"[äöüÄÖÜß]")
 GERMAN_WORDS = re.compile(
     r"\b(Verbinden|Verbunden|Trennen|Getrennt|Nicht|Bitte|Fehler|Messung|Keine?|Gerät|Sitzung"
-    r"|fehlgeschlagen|Abgebrochen|Punkte|Warnung|Ergebnis|Leistung|Polarisator)\b"
+    r"|fehlgeschlagen|Abgebrochen|Punkte|Warnung|Ergebnis|Leistung|Polarisator|Kennlinie|Ziel"
+    r"|Stufe|Winkel|Detektor|Kalibrierung|Datei|Speichern)\b"
 )
 INFRA_DIR = UI_DIR.parent / "infrastructure"
 PANEL_SOURCES = sorted((UI_DIR / "widgets" / "panels").glob("*_panel.py"))
@@ -917,6 +918,15 @@ CHECKED_SOURCES = [
     INFRA_DIR / "qt_threads.py",
     *sorted((INFRA_DIR / "devices").glob("*.py")),
 ]
+# The German-literal check covers every module of the package except the generated Designer
+# modules (their texts come from the .ui files, which the config syncs).
+ALL_SOURCES = sorted(
+    path
+    for path in UI_DIR.parent.rglob("*.py")
+    if not (
+        path.parent.name == "pyqt" and (path.name.startswith("ui_") or path.name.endswith("_ui.py"))
+    )
+)
 
 
 def _string_literals(path: Path) -> list[str]:
@@ -936,8 +946,8 @@ def _string_literals(path: Path) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("path", CHECKED_SOURCES, ids=lambda p: p.name)
-def test_no_german_string_literal_is_left_in_the_window_and_the_controllers(path: Path) -> None:
+@pytest.mark.parametrize("path", ALL_SOURCES, ids=lambda p: str(p.relative_to(UI_DIR.parent)))
+def test_no_german_string_literal_is_left_in_the_package(path: Path) -> None:
     for literal in _string_literals(path):
         assert not GERMAN_CHARS.search(literal), f"{path.name}: {literal!r}"
         assert not GERMAN_WORDS.search(literal), f"{path.name}: {literal!r}"
