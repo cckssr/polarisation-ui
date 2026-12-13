@@ -32,6 +32,20 @@ from polarisation_ui.infrastructure.logging import Debug
 JOURNAL_BASE = Path.home() / ".polarisation-ui" / "sessions"
 _FINALIZED = "finalized"
 
+# Journal columns. gap stays at index 4 and the detector columns follow it, so journals
+# written before they existed (five columns) still export, with those fields empty.
+_JOURNAL_COLUMNS = [
+    "ts_ms",
+    "sample_angle",
+    "detector_angle",
+    "intensity",
+    "gap",
+    "pdtia_gain",
+    "power_W",
+    "detector",
+]
+_EXPORT_COLUMNS = [c for c in _JOURNAL_COLUMNS if c != "gap"]
+
 
 class SessionJournal:
     """One-per-measurement-session append-only journal.
@@ -96,7 +110,7 @@ class SessionJournal:
             f.write(f"# config_{key}: {safe_val}\n")
         self._writer = csv.writer(f)
         if self._writer:
-            self._writer.writerow(["ts_ms", "sample_angle", "detector_angle", "intensity", "gap"])
+            self._writer.writerow(_JOURNAL_COLUMNS)
         else:
             Debug.error("SessionJournal failed to initialize CSV writer")
         f.flush()
@@ -114,6 +128,9 @@ class SessionJournal:
                 f"{frame.detector_angle:.4f}",
                 f"{frame.intensity:.6f}",
                 "",
+                frame.pdtia_gain or "",
+                f"{frame.power_W:.6e}" if frame.power_W is not None else "",
+                frame.detector,
             ]
         )
         self._row_count += 1
@@ -138,6 +155,9 @@ class SessionJournal:
                 "",
                 "",
                 "1",
+                "",
+                "",
+                "",
             ]
         )
         f = self._file
@@ -231,7 +251,7 @@ def _copy_data_rows(src: Path, dst: Path) -> int:
         with open(src, encoding="utf-8") as fh_in:
             with open(dst, "w", newline="", encoding="utf-8") as fh_out:
                 writer = csv.writer(fh_out)
-                writer.writerow(["ts_ms", "sample_angle", "detector_angle", "intensity"])
+                writer.writerow(_EXPORT_COLUMNS)
                 header_skipped = False
                 for raw_line in fh_in:
                     line = raw_line.rstrip("\n")
@@ -245,7 +265,8 @@ def _copy_data_rows(src: Path, dst: Path) -> int:
                     if len(row) >= 5 and row[4] == "1":
                         continue
                     if len(row) >= 4:
-                        writer.writerow(row[:4])
+                        extra = (row[5:8] + ["", "", ""])[:3]  # empty in older journals
+                        writer.writerow(row[:4] + extra)
                         rows_written += 1
     except (OSError, csv.Error, UnicodeError) as e:
         Debug.error(f"SessionJournal export failed: {e}")
