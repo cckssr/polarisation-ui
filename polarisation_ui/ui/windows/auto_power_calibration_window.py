@@ -148,7 +148,7 @@ class AutoPowerCalibrationWindow(QDialog):
         self._xcheck_result: DetectorComparisonResult | None = None
         self._verify_result: GainCrossCheckResult | None = None
 
-        self._settings = AutoCalibrationConnectionSettings.load()
+        self._settings = AutoCalibrationConnectionSettings.load(on_error=Debug.warning)
 
         # The Arduino section is only relevant in standalone mode.
         self.ui.groupArduino.setVisible(self._standalone)

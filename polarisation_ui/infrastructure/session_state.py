@@ -14,9 +14,12 @@ the saved_date matches today, offers to restore.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from pathlib import Path
+
+from polarisation_ui.infrastructure.logging import Debug
 
 SESSION_STATE_PATH = Path.home() / ".polarisation-ui" / "last_session.json"
 
@@ -43,10 +46,16 @@ class SessionState:
 
 
 def save_session_state(state: SessionState, path: Path = SESSION_STATE_PATH) -> None:
-    """Serialise *state* to *path* (overwrites any previous file)."""
+    """Serialise *state* to *path* (overwrites any previous file).
+
+    Written to a temporary file and moved into place: the state is saved while the app
+    runs, and a crash mid-write must not destroy the previous state.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(asdict(state), f, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
 
 
 def load_session_state(
@@ -61,7 +70,8 @@ def load_session_state(
         # Filter to known fields so old JSON files with missing new keys still load.
         known = {f.name for f in SessionState.__dataclass_fields__.values()}  # type: ignore[attr-defined]
         return SessionState(**{k: v for k, v in data.items() if k in known})
-    except Exception:
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
+        Debug.warning(f"Session state {path} unreadable, not offered for restore: {exc}")
         return None
 
 

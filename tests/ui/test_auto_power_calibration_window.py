@@ -49,7 +49,9 @@ def isolate_settings(tmp_path, monkeypatch):
     original_save = cls.save
 
     monkeypatch.setattr(
-        cls, "load", classmethod(lambda klass, path=fake_path: original_load(klass, path))
+        cls,
+        "load",
+        classmethod(lambda klass, path=fake_path, **kw: original_load(klass, path, **kw)),
     )
     monkeypatch.setattr(cls, "save", lambda self, path=fake_path: original_save(self, path))
 

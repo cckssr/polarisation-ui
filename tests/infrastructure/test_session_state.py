@@ -121,3 +121,29 @@ def test_has_restorable_data_accepts_any_meaningful_field() -> None:
     ):
         assert has_restorable_data(SessionState(**base, **change)), change
     assert not has_restorable_data(SessionState(**base, gain_stage=9))
+
+
+def test_a_failed_write_keeps_the_previous_state(tmp_path, monkeypatch) -> None:
+    import json
+
+    import pytest
+
+    path = tmp_path / "last_session.json"
+    save_session_state(_make_state(group_letter="A"), path)
+
+    def broken_dump(*_args, **_kwargs) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(json, "dump", broken_dump)
+    with pytest.raises(OSError):
+        save_session_state(_make_state(group_letter="B"), path)
+    monkeypatch.undo()
+
+    loaded = load_session_state(path)
+    assert loaded is not None and loaded.group_letter == "A"
+
+
+def test_a_state_file_of_the_wrong_shape_is_not_offered(tmp_path) -> None:
+    path = tmp_path / "last_session.json"
+    path.write_text("[1, 2, 3]", encoding="utf-8")
+    assert load_session_state(path) is None

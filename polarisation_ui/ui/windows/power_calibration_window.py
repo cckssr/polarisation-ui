@@ -253,7 +253,7 @@ class PowerCalibrationWindow(QDialog):
             self.ui.tabGains.addTab(tab, self._text("text_gain_tab", stage=stage))
             self._gain_tabs[stage] = tab
 
-        settings = AutoCalibrationConnectionSettings.load()
+        settings = AutoCalibrationConnectionSettings.load(on_error=Debug.warning)
         self._pm400_preferred = settings.pm400_visa_resource
         self.ui.spinAttenuation.setValue(settings.beamsplitter_attenuation_dB)
 

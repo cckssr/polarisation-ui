@@ -14,6 +14,7 @@ from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
 from polarisation_ui.infrastructure.devices.kdc101_polariser import KDC101Polariser
 from polarisation_ui.infrastructure.devices.pm400 import PM400PowerMeter
+from polarisation_ui.infrastructure.logging import Debug
 from polarisation_ui.infrastructure.session_state import SESSION_STATE_PATH
 from polarisation_ui.ui.controllers.connection_controller import ConnectionController
 from polarisation_ui.ui.controllers.data_controller import DataController
@@ -92,7 +93,7 @@ class AppContext:
         )
         detector = DetectorController(config, data, status, connection, parent=parent)
         measurement = MeasurementController(config, data, status, detector, parent=parent)
-        saved = AutoCalibrationConnectionSettings.load() if persist else None
+        saved = AutoCalibrationConnectionSettings.load(on_error=Debug.warning) if persist else None
         kdc_device = bench.kdc if bench is not None else KDC101Polariser()
         pm400_device = bench.pm400 if bench is not None else PM400PowerMeter()
         kdc = KdcController(

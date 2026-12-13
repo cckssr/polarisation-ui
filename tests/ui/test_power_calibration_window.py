@@ -62,7 +62,7 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         AutoCalibrationConnectionSettings,
         "load",
-        classmethod(lambda cls, path=None: cls(beamsplitter_attenuation_dB=3.0)),
+        classmethod(lambda cls, path=None, **kw: cls(beamsplitter_attenuation_dB=3.0)),
     )
     monkeypatch.setattr(PM400PowerMeter, "list_resources", staticmethod(lambda: [RESOURCE]))
 
