@@ -8,6 +8,8 @@ called directly), matching how MainWindow/tabs actually use them.
 import time
 from unittest.mock import MagicMock
 
+import pytest
+
 from PySide6.QtCore import Qt
 
 from polarisation_ui.core.exceptions import KDC101Error
@@ -336,6 +338,21 @@ class TestKDCZeroFindWorker:
         offset = blocker.args[0]
         assert abs(offset - 60.0) <= 1.0
         assert gains == [1, 3, 1]
+
+    def test_an_extinction_at_the_end_of_the_range_is_searched_on_both_sides(self, qtbot):
+        """The coarse pass ends at 180°; the true minimum lies just past it (181° ≡ 1°)."""
+        kdc = _FakeZeroFindKDC(homed=True)
+        source = _FrameSource(kdc, minimum_angle=181.0)
+
+        worker = KDCZeroFindWorker(kdc=kdc, read_latest=source.read_latest)
+        worker.gain_requested.connect(source.set_gain, _DIRECT)
+
+        with qtbot.waitSignal(worker.finished, timeout=15000, raising=True) as blocker:
+            worker.start()
+
+        worker.wait(2000)
+        assert abs(blocker.args[0] - 1.0) <= 0.5
+        assert kdc._pos == pytest.approx(181.0, abs=0.5)  # parked at the minimum itself
 
     def test_skips_home_when_already_homed(self, qtbot):
         kdc = _FakeZeroFindKDC(homed=True)

@@ -1589,7 +1589,8 @@ class KDCZeroFindWorker(QThread):
         if not self._abort:
             self._kdc.move_to(fine_angle)
 
-        self.finished.emit(fine_angle)
+        # The extinction repeats every 180°: report it in [0°, 180°) like the coarse range.
+        self.finished.emit(fine_angle % 180.0)
 
     # ── Gain synchronisation ─────────────────────────────────────────────────
 
@@ -1716,8 +1717,10 @@ class KDCZeroFindWorker(QThread):
 
         Waits for a fresh frame at each step. Returns (angle, intensity) pairs.
         """
-        lo = max(0.0, center_deg - self._FINE_HALF_WINDOW_DEG)
-        hi = min(180.0, center_deg + self._FINE_HALF_WINDOW_DEG)
+        # Not clamped to the coarse range: an extinction near 0°/180° needs both sides, and
+        # the PRM1-Z8 rotates continuously (negative or >180° targets are valid positions).
+        lo = center_deg - self._FINE_HALF_WINDOW_DEG
+        hi = center_deg + self._FINE_HALF_WINDOW_DEG
         n = max(2, round((hi - lo) / self._FINE_STEP_DEG) + 1)
         results: list[tuple[float, float]] = []
         for angle in linear_angle_grid(lo, hi, n):
