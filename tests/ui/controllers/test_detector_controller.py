@@ -9,7 +9,6 @@ import pytest
 
 from polarisation_ui.core.power_calibration import GainCalibration, PowerCalibrationProfile
 from polarisation_ui.infrastructure.config import AppConfig, load_config
-from polarisation_ui.ui.controllers.detector_controller import DARK_TARE_SAMPLES
 from tests.ui.conftest import FAST_SIM
 
 LIMITS = {
@@ -290,28 +289,57 @@ def test_restoring_a_pdtia_id_does_not_auto_select(ctx, tmp_path, record) -> Non
 # ---- dark tare --------------------------------------------------------------------------------
 
 
-def test_the_dark_tare_runs_and_reports_the_offset(qtbot, online, record) -> None:
+def test_the_dark_tare_covers_every_gain_and_restores_the_gain(qtbot, online, record) -> None:
     ctx = online
+    ctx.detector.apply_gain(3)
     busy = record(ctx.detector.dark_tare_busy)
-    offset = record(ctx.detector.dark_offset_changed)
+    tared = record(ctx.detector.dark_tared_changed)
+    gains = record(ctx.detector.gain_changed)
     status = record(ctx.status.message)
+    total = ctx.detector.dark_tare_settings.total_samples
 
     ctx.detector.start_dark_tare()
     assert busy.calls == [(True,)]
-    qtbot.waitUntil(lambda: len(offset) == 1, timeout=10000)
+    assert ctx.detector.gain_auto_suspended  # AUTO must not switch during the run
+    qtbot.waitUntil(lambda: len(tared) == 1, timeout=15000)
 
     assert busy.calls == [(True,), (False,)]
-    assert offset.last()[0] != 0.0
-    assert status.calls[0][1].endswith(f"0/{DARK_TARE_SAMPLES}")
-    assert any(level == "success" for level, _ in status.calls)
+    assert tared.last() == (True,)
+    assert set(ctx.data.dark_offsets_V) == {1, 2, 3, 4}
+    assert ctx.data.pdtia_gain == 3 and gains.last() == (3,)
+    assert not ctx.detector.gain_auto_suspended
+    assert status.calls[0][1].endswith(f"0/{total}")
+    assert status.last()[0] == "success"
+
+
+def test_the_shown_offset_follows_the_gain(online, record) -> None:
+    ctx = online
+    ctx.data._dark_by_gain = {1: 0.001, 2: 0.002}
+    offset = record(ctx.detector.dark_offset_changed)
+    ctx.detector.select_gain(2)
+    ctx.detector.select_gain(4)
+    assert offset.calls == [(0.002,), (0.0,)]
+
+
+def test_a_failed_dark_tare_ends_busy_and_reports_an_error(online, record) -> None:
+    ctx = online
+    busy = record(ctx.detector.dark_tare_busy)
+    status = record(ctx.status.message)
+    ctx.detector.start_dark_tare()
+    ctx.data.stop_continuous_reading()
+    assert busy.calls == [(True,), (False,)]
+    assert status.last()[0] == "error"
+    assert not ctx.detector.gain_auto_suspended
 
 
 def test_resetting_the_dark_offset_reports_zero(online, record) -> None:
     ctx = online
     offset = record(ctx.detector.dark_offset_changed)
+    tared = record(ctx.detector.dark_tared_changed)
     status = record(ctx.status.message)
     ctx.detector.reset_dark_offset()
     assert offset.calls == [(0.0,)]
+    assert tared.calls == [(False,)]
     assert status.last()[0] == "info"
 
 

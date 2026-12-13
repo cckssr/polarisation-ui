@@ -80,7 +80,7 @@ def test_the_setup_steps_follow_detector_dark_tare_and_zero(online) -> None:
     online.detector.set_pdtia_id(online.detector.pdtia_ids[0])
     guide.refresh()
     assert guide.step.step_id == STEP_DARK
-    online.detector.dark_offset_changed.emit(0.002)
+    online.detector.dark_tared_changed.emit(True)
     assert guide.step.step_id == STEP_ZERO
     assert online.connection.zero_sample()
     assert guide.step.step_id == STEP_ZERO
@@ -92,7 +92,7 @@ def test_malus_needs_no_zero(online) -> None:
     guide = online.guide
     _ready(online)
     online.detector.set_pdtia_id(online.detector.pdtia_ids[0])
-    online.detector.dark_offset_changed.emit(0.002)
+    online.detector.dark_tared_changed.emit(True)
     assert guide.step.step_id == STEP_START
     assert STEP_ZERO not in guide.plan("malus").setup
 
@@ -144,13 +144,13 @@ def test_measuring_recording_and_saving(online, tmp_path: Path) -> None:
     assert guide.step.step_id == STEP_SAVE
 
 
-def test_the_next_experiment_asks_for_its_own_setup_without_a_restart(
+def test_the_next_experiment_asks_only_for_its_own_zero_without_a_restart(
     online, tmp_path: Path
 ) -> None:
     guide = online.guide
     _ready(online)
     online.detector.set_pdtia_id(online.detector.pdtia_ids[0])
-    online.detector.dark_offset_changed.emit(0.002)  # tared for Malus
+    online.detector.dark_tared_changed.emit(True)  # every gain stage tared
     online.measurement.start()
     _tabs(guide, "malus", malus=4)
     online.measurement.stop()
@@ -158,13 +158,11 @@ def test_the_next_experiment_asks_for_its_own_setup_without_a_restart(
     assert guide.step.step_id == STEP_DONE
 
     _tabs(guide, "brewster", malus=4)  # the student switches the tab, no reset
-    assert guide.step.step_id == STEP_DARK  # the detector carries over, the dark tare does not
+    assert guide.step.step_id == STEP_ZERO  # detector and dark tare carry over, the zero does not
     entries = {e.tab_id: e.status for e in guide.step.experiments}
     assert entries["malus"] == EXPERIMENT_SAVED
     online.data.intensity_updated.emit(0.1)  # the simulated detector may sit in saturation
     assert guide.step.issues == ()
-    online.detector.dark_offset_changed.emit(0.003)
-    assert guide.step.step_id == STEP_ZERO
     _tabs(guide, "malus", malus=4)
     assert guide.step.step_id == STEP_DONE  # Malus keeps its state
 

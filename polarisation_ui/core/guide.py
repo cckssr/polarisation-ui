@@ -8,8 +8,8 @@ The program keeps running between experiments, so the guide works per experiment
 
 * connect the Arduino and choose the group: once per session;
 * choose the experiment (its tab), then its setup steps as its :class:`ExperimentPlan` lists them
-  (detector, dark current, encoder zero); the dark current and the zero are asked again for every
-  experiment, because the bench is rebuilt in between;
+  (detector, dark current, encoder zero); the zero is asked again for every experiment, because
+  the bench is rebuilt in between, while one dark tare covers every gain stage and the session;
 * start, record points, stop, save; then the next experiment, without a reset.
 
 Setup steps are optional (the user may skip them) unless the plan requires them; they no longer

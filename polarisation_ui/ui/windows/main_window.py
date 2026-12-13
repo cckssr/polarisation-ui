@@ -25,7 +25,6 @@ from polarisation_ui.ui.common.dialogs import show_error
 from polarisation_ui.ui.common.session_prompts import SessionPrompts
 from polarisation_ui.ui.common.statusbar import StatusBarManager
 from polarisation_ui.ui.context import AppContext
-from polarisation_ui.ui.controllers.detector_controller import DARK_TARE_SAMPLES
 from polarisation_ui.ui.controllers.status import (
     ROW_ARDUINO,
     ROW_DETECTOR,
@@ -476,7 +475,11 @@ class MainWindow(QMainWindow):
         reply = QMessageBox.question(
             self,
             self._m("detector.dark_tare_title"),
-            self._m("detector.dark_tare_text", count=DARK_TARE_SAMPLES),
+            self._m(
+                "detector.dark_tare_text",
+                count=self.ctx.detector.dark_tare_settings.samples_per_stage,
+                seconds=self.ctx.detector.dark_tare_duration_s,
+            ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         )
         if reply == QMessageBox.StandardButton.Yes:

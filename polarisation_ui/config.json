@@ -33,6 +33,10 @@
         "min": 0.0,
         "max": 1.2e-6
       }
+    },
+    "dark_tare": {
+      "samples_per_gain": 10,
+      "settle_ms": 300
     }
   },
   "plot": {
@@ -729,7 +733,7 @@
       "step_detector": "Photodetektor unter „Detektor“ auswählen",
       "hint_detector": "Links unter „Detektor“ den verwendeten Photodetektor wählen (Bezeichnung auf dem Gehäuse). Gibt es ein Kalibrierungsprofil, wird es automatisch geladen und die Leistung zusätzlich in µW angezeigt. Die Auswahl gilt für alle Experimente; für {experiment} ist sie optional.",
       "step_dark": "Detektor abdecken und „Dunkelstrom nullen“ klicken",
-      "hint_dark": "Laser blockieren oder den Detektor vollständig abdecken, dann links unter „Detektor“ „Dunkelstrom nullen“ klicken. Der Offset wird von allen folgenden Messwerten abgezogen. Nach jedem Umbau für ein neues Experiment wiederholen, weil sich das Streulicht ändert.",
+      "hint_dark": "Laser blockieren oder den Detektor vollständig abdecken, dann links unter „Detektor“ „Dunkelstrom nullen“ klicken. Gemessen werden alle vier Gainstufen nacheinander (wenige Sekunden); danach wird bei jeder Gainstufe ihr eigener Offset abgezogen. Das gilt für alle Experimente dieser Sitzung – neu messen nur, wenn sich das Raumlicht deutlich ändert.",
       "step_zero": "Rotationsstages ausrichten und Nullpunkte setzen",
       "hint_zero": "Probe und Detektorarm in die Referenzstellung der Versuchsanleitung bringen und bei beiden Rotationsstages „Nullpunkt-Kalibrierung“ klicken. Die Winkelanzeige unter „Messwerte“ zeigt danach 0°. Nach einem Verbindungsabbruch müssen die Nullpunkte neu gesetzt werden.",
       "step_start": "Messung für {experiment} starten",
@@ -917,10 +921,10 @@
       "spinPdtiaAverages@tooltip": "Anzahl der Messwerte für die gleitende Mittelung (2–100)",
       "spinPdtiaAverages@suffix": " Werte",
       "buttonDarkTare": "Dunkelstrom nullen",
-      "buttonDarkTare@tooltip": "Detektor vollständig abdecken, dann Dunkelstrom-Offset über 2 s messen",
+      "buttonDarkTare@tooltip": "Detektor vollständig abdecken, dann den Dunkelstrom-Offset für alle vier Gainstufen nacheinander messen",
       "buttonDarkReset": "Offset zurücksetzen",
-      "buttonDarkReset@tooltip": "Dunkelstrom-Offset auf 0 zurücksetzen",
-      "valueDarkOffset@tooltip": "Aktuell abgezogener Dunkelstrom-Offset in Millivolt",
+      "buttonDarkReset@tooltip": "Dunkelstrom-Offsets aller Gainstufen auf 0 zurücksetzen",
+      "valueDarkOffset@tooltip": "Abgezogener Dunkelstrom-Offset der aktiven Gainstufe in Millivolt",
       "labelPm400Status": "Status",
       "labelResource": "VISA-Adresse",
       "comboPm400Resource@tooltip": "Automatisch erkannte USB/VISA-Ressourcen des PM400 (Aktualisieren zum erneuten Suchen)",
@@ -1276,10 +1280,12 @@
       "gain_auto_set": "PDTIA Gain automatisch auf Stufe {stage} gesetzt",
       "profile_auto_selected": "Kalibrierungsprofil automatisch ausgewählt: {name}",
       "dark_tare_title": "Dunkelstrom messen",
-      "dark_tare_text": "Bitte den Detektor vollständig und lichtdicht abdecken.\n\nDer Dunkelstrom-Offset wird über 2 Sekunden gemittelt ({count} Messungen) und von allen folgenden Intensitätswerten abgezogen.\n\nFortfahren?",
-      "dark_tare_progress": "Dunkelstrom messen… {current}/{total}",
-      "dark_offset_reset": "Dunkelstrom-Offset zurückgesetzt",
-      "dark_offset_set": "Dunkelstrom-Offset gesetzt: {offset_mV:.3f} mV"
+      "dark_tare_text": "Bitte den Detektor vollständig und lichtdicht abdecken.\n\nDer Dunkelstrom wird nacheinander für alle vier Gainstufen gemessen: nach jedem Umschalten kurz warten, dann {count} Messungen mitteln (insgesamt etwa {seconds:.0f} s). Danach wird bei jeder Gainstufe automatisch ihr eigener Offset abgezogen – auch nach einem Gainwechsel ist keine neue Messung nötig.\n\nFortfahren?",
+      "dark_tare_progress": "Dunkelstrom messen (alle Gainstufen)… {current}/{total}",
+      "dark_offset_reset": "Dunkelstrom-Offsets aller Gainstufen zurückgesetzt",
+      "dark_offset_set": "Dunkelstrom-Offsets gesetzt – {offsets}",
+      "dark_offset_stage": "Gain {stage}: {offset_mV:.3f} mV",
+      "dark_tare_failed": "Dunkelstrommessung abgebrochen (Gainstufe ließ sich nicht schalten oder die Verbindung wurde getrennt). Bitte erneut messen."
     },
     "measurement": {
       "started": "Messung gestartet",

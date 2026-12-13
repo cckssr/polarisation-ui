@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
+from polarisation_ui.core.dark_tare import DarkTareRun, DarkTareSettings
 from polarisation_ui.core.detector import DETECTOR_PDTIA, DETECTOR_PM400
 from polarisation_ui.core.formatting import export_angle, export_intensity
 from polarisation_ui.core.models import AcquisitionSettings, Frame
@@ -124,8 +125,9 @@ class DataController(QObject):
     # -------------------------------------------------------------------------
 
     # Dark-tare signals
-    dark_tare_progress = Signal(int, int)  # (samples_collected, samples_total)
-    dark_tare_done = Signal(float)  # dark offset in V (0.0 on reset)
+    dark_tare_progress = Signal(int, int)  # (samples_collected, samples_total) over all gains
+    dark_tare_done = Signal(object)  # dict {gain stage: dark offset in V}; {} after a reset
+    dark_tare_failed = Signal(str)  # the run was aborted (gain switch failed, polling stopped)
 
     # Signal emitted when a reconnection attempt begins
     retry_connecting = Signal(int, float)  # (attempt_number, delay_seconds)
@@ -247,11 +249,11 @@ class DataController(QObject):
         # Last seen DATA:FRAME sequence number — used to detect gaps in the stream.
         self._last_frame_seq: int | None = None
 
-        # Dark-current tare state
-        self._dark_V: float = 0.0
-        self._tare_active: bool = False
-        self._tare_samples: list[float] = []
-        self._tare_n: int = 20
+        # Dark-current offset per PD-TIA gain stage (the amplifier offset depends on the gain);
+        # one tare run measures every stage, see core.dark_tare.
+        self._dark_by_gain: dict[int, float] = {}
+        self._tare_run: DarkTareRun | None = None
+        self._tare_restore_gain: int = 0  # the stage that was active when the run started
 
         # Active session journal — created on start_measurement(), closed/finalized
         # when the user explicitly exports or stops. Preserved across reconnects.
@@ -369,6 +371,7 @@ class DataController(QObject):
         self.poll_timer.stop()
         self._diag_timer.stop()
         self._retry_timer.stop()
+        self._abort_dark_tare("polling stopped")
         self._reconnect_aborted = True
         self._error_count = 0
         self._backoff_attempt = 0
@@ -555,29 +558,89 @@ class DataController(QObject):
     # ==================== Dark-Current Tare ====================
 
     @property
+    def _dark_V(self) -> float:
+        """Dark offset of the active gain stage (0.0 when that stage was never tared)."""
+        return self._dark_by_gain.get(self._current_pdtia_gain, 0.0)
+
+    @property
     def dark_offset_V(self) -> float:
-        """Currently stored dark-current offset in volts."""
+        """Dark-current offset of the active gain stage in volts."""
         return self._dark_V
 
-    def start_dark_tare(self, n: int = 20) -> None:
-        """Begin averaging n raw ADC samples to establish the dark-current offset.
+    @property
+    def dark_offsets_V(self) -> dict[int, float]:
+        """Dark-current offset per tared gain stage in volts."""
+        return dict(self._dark_by_gain)
 
-        The poll timer must be running.  While tare is in progress the
-        ``dark_tare_progress`` signal fires after each sample; ``dark_tare_done``
-        fires once with the measured offset when the collection is complete.
+    @property
+    def dark_tare_running(self) -> bool:
+        """True while a tare run walks the gain stages."""
+        return self._tare_run is not None
+
+    def start_dark_tare(self, settings: DarkTareSettings | None = None) -> bool:
+        """Tare every gain stage: switch, settle, average, then restore the original gain.
+
+        The poll timer must be running; the readings come from it. ``dark_tare_progress``
+        fires after each averaged reading, ``dark_tare_done`` once with every offset, or
+        ``dark_tare_failed`` if a gain switch fails. False if a run is already active or the
+        first gain switch fails.
         """
-        if self._tare_active:
-            return
-        self._tare_n = n
-        self._tare_samples = []
-        self._tare_active = True
-        Debug.info(f"Dark tare started (n={n})")
+        if self._tare_run is not None:
+            return False
+        settings = settings or DarkTareSettings()
+        self._tare_restore_gain = self._current_pdtia_gain
+        first = settings.stages[0]
+        if not self.set_pdtia_gain(first):
+            self.dark_tare_failed.emit(f"gain stage {first} could not be set")
+            return False
+        self._tare_run = DarkTareRun(settings, time.monotonic())
+        Debug.info(
+            f"Dark tare started: stages {settings.stages}, {settings.samples_per_stage} "
+            f"readings each after {settings.settle_s:g} s"
+        )
+        return True
 
     def reset_dark_offset(self) -> None:
-        """Clear the dark-current offset (set to 0 V)."""
-        self._dark_V = 0.0
-        self.dark_tare_done.emit(0.0)
-        Debug.info("Dark offset reset to 0")
+        """Clear the dark-current offsets of every gain stage."""
+        self._dark_by_gain.clear()
+        self.dark_tare_done.emit({})
+        Debug.info("Dark offsets reset to 0")
+
+    def _restore_tare_gain(self) -> None:
+        stage = self._tare_restore_gain if 1 <= self._tare_restore_gain <= 4 else 1
+        if self._current_pdtia_gain != stage:
+            self.set_pdtia_gain(stage)
+
+    def _abort_dark_tare(self, reason: str) -> None:
+        if self._tare_run is None:
+            return
+        self._tare_run = None
+        Debug.error(f"Dark tare aborted: {reason}")
+        if self.device_manager.is_encoder_connected():
+            self._restore_tare_gain()
+        self.dark_tare_failed.emit(reason)
+
+    def _feed_dark_tare(self, raw_V: float) -> None:
+        """Add one raw reading to the running tare; switch the gain when a stage is done."""
+        run = self._tare_run
+        if run is None:
+            return
+        stage_done = run.add(raw_V, time.monotonic())
+        self.dark_tare_progress.emit(*run.progress)
+        if not stage_done:
+            return
+        next_stage = run.stage
+        if next_stage is None:
+            self._tare_run = None
+            self._dark_by_gain.update(run.offsets)
+            self._restore_tare_gain()
+            offsets = ", ".join(f"{g}: {v * 1000:.3f} mV" for g, v in sorted(run.offsets.items()))
+            Debug.info(f"Dark tare complete: {offsets}")
+            self.dark_tare_done.emit(run.offsets)
+        elif self.set_pdtia_gain(next_stage):
+            run.stage_started(time.monotonic())
+        else:
+            self._abort_dark_tare(f"gain stage {next_stage} could not be set")
 
     # ==================== Intensity Reading ====================
 
@@ -690,19 +753,10 @@ class DataController(QObject):
 
             raw_intensity = self._read_raw_adc(detector_angle)
 
-            # Dark tare: accumulate raw samples; apply offset only after collection.
-            if self._tare_active and not math.isnan(raw_intensity):
-                self._tare_samples.append(raw_intensity)
-                n = len(self._tare_samples)
-                self.dark_tare_progress.emit(n, self._tare_n)
-                if n >= self._tare_n:
-                    self._dark_V = sum(self._tare_samples) / len(self._tare_samples)
-                    self._tare_active = False
-                    self._tare_samples.clear()
-                    self.dark_tare_done.emit(self._dark_V)
-                    # NOTE: 3 dp — no matching DisplayFormat bucket, left hardcoded
-                    # rather than changing visible precision (log message).
-                    Debug.info(f"Dark tare complete: offset={self._dark_V * 1000:.3f} mV")
+            # Dark tare: accumulate raw samples of the stage being measured; the offsets apply
+            # once the run is complete (it may switch the gain here).
+            if self._tare_run is not None and not math.isnan(raw_intensity):
+                self._feed_dark_tare(raw_intensity)
 
             intensity = (
                 max(0.0, raw_intensity - self._dark_V)

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
 
+from polarisation_ui.core.dark_tare import DarkTareSettings
 from polarisation_ui.core.power_calibration import (
     PROFILES_DIR,
     PowerCalibrationProfile,
@@ -25,7 +26,6 @@ from polarisation_ui.ui.controllers.connection_controller import ConnectionContr
 from polarisation_ui.ui.controllers.data_controller import DataController
 from polarisation_ui.ui.controllers.status import LED_OK, LED_WARN, ROW_DETECTOR, StatusHub
 
-DARK_TARE_SAMPLES = 20
 GAIN_STAGES = (1, 2, 3, 4)
 
 
@@ -40,7 +40,8 @@ class DetectorController(QObject):
     profile_changed = Signal(str)  # stem of the selected calibration profile, "" for none
     pdtia_id_changed = Signal(str)  # PD-TIA device id restored from a session
     dark_tare_busy = Signal(bool)
-    dark_offset_changed = Signal(float)  # dark-current offset in V (0.0 = reset)
+    dark_offset_changed = Signal(float)  # dark offset of the active gain in V (0.0 = none)
+    dark_tared_changed = Signal(bool)  # True once every gain stage has a dark offset
     persist_requested = Signal()
 
     def __init__(
@@ -73,12 +74,19 @@ class DetectorController(QObject):
         # AUTO on reacts immediately without waiting for a new frame.
         self._gain_auto_enabled = False
         self._last_power_W: float | None = None
-        # Set by the KDC zero-find, which drives the gain deliberately.
+        # Set by the KDC zero-find and the dark tare, which drive the gain deliberately.
         self.gain_auto_suspended = False
+        self._auto_suspended_before_tare = False
+        self._tare_busy = False
+        self.dark_tare_settings = DarkTareSettings.from_mapping(
+            config.get("pdtia.dark_tare", {}) or {}
+        )
 
         data.active_detector_changed.connect(self.active_detector_changed)
         data.dark_tare_progress.connect(self._on_dark_tare_progress)
         data.dark_tare_done.connect(self._on_dark_tare_done)
+        data.dark_tare_failed.connect(self._on_dark_tare_failed)
+        self.gain_changed.connect(self._emit_dark_offset)  # each stage has its own offset
         data.power_updated.connect(self.on_power)
         connection.ready.connect(self.on_link_ready)
 
@@ -273,26 +281,67 @@ class DetectorController(QObject):
         Debug.info(f"Auto-selected calibration profile: {best.stem}")
 
     # ---- dark tare -----------------------------------------------------------------------
+    @property
+    def dark_tare_duration_s(self) -> float:
+        """Rough duration of a tare run over every gain stage, for the confirmation dialog."""
+        settings = self.dark_tare_settings
+        per_stage = settings.settle_s + settings.samples_per_stage * self._data.poll_interval / 1000
+        return per_stage * len(settings.stages)
+
     def start_dark_tare(self) -> None:
-        """Average the dark current over ``DARK_TARE_SAMPLES`` readings (detector covered)."""
+        """Tare every gain stage in one run (detector covered); AUTO gain waits meanwhile."""
+        if self._data.dark_tare_running:
+            return
+        self._auto_suspended_before_tare = self.gain_auto_suspended
+        self.gain_auto_suspended = True
+        self._tare_busy = True
         self.dark_tare_busy.emit(True)
-        self._status.info(self._m("dark_tare_progress", current=0, total=DARK_TARE_SAMPLES))
-        self._data.start_dark_tare(n=DARK_TARE_SAMPLES)
+        total = self.dark_tare_settings.total_samples
+        self._status.info(self._m("dark_tare_progress", current=0, total=total))
+        self._data.start_dark_tare(self.dark_tare_settings)  # a failure arrives as a signal
 
     @Slot()
     def reset_dark_offset(self) -> None:
-        """Clear the dark-current offset."""
+        """Clear the dark-current offsets of every gain stage."""
         self._data.reset_dark_offset()
+
+    def _end_dark_tare(self) -> None:
+        self._tare_busy = False
+        self.gain_auto_suspended = self._auto_suspended_before_tare
+        self.dark_tare_busy.emit(False)
+        stage = self._data.pdtia_gain
+        if 1 <= stage <= 4:
+            self.gain_changed.emit(stage)  # the run restored it: show it, and its offset
+        else:
+            self._emit_dark_offset()
+
+    @Slot()
+    def _emit_dark_offset(self) -> None:
+        self.dark_offset_changed.emit(self._data.dark_offset_V)
 
     @Slot(int, int)
     def _on_dark_tare_progress(self, current: int, total: int) -> None:
         self._status.info(self._m("dark_tare_progress", current=current, total=total))
 
-    @Slot(float)
-    def _on_dark_tare_done(self, offset_V: float) -> None:
-        self.dark_tare_busy.emit(False)
-        self.dark_offset_changed.emit(offset_V)
-        if offset_V == 0.0:
+    @Slot(object)
+    def _on_dark_tare_done(self, offsets: dict[int, float]) -> None:
+        if self._tare_busy:
+            self._end_dark_tare()
+        else:  # a reset
+            self._emit_dark_offset()
+        tared = all(stage in offsets for stage in self.dark_tare_settings.stages)
+        self.dark_tared_changed.emit(bool(offsets) and tared)
+        if not offsets:
             self._status.info(self._m("dark_offset_reset"))
-        else:
-            self._status.success(self._m("dark_offset_set", offset_mV=offset_V * 1000.0))
+            return
+        parts = [
+            self._m("dark_offset_stage", stage=stage, offset_mV=volts * 1000.0)
+            for stage, volts in sorted(offsets.items())
+        ]
+        self._status.success(self._m("dark_offset_set", offsets=", ".join(parts)))
+
+    @Slot(str)
+    def _on_dark_tare_failed(self, reason: str) -> None:
+        Debug.error(f"Dark tare failed: {reason}")
+        self._end_dark_tare()
+        self._status.error(self._m("dark_tare_failed"))

@@ -6,10 +6,11 @@ tabs and their point counts come from the window (``set_experiments``), because 
 widgets. Which widgets a step points at and its texts are the window's business.
 
 The program is not restarted between experiments, so the setup is tracked per experiment (tab):
-a dark-current tare, an encoder zero and a skipped step count for the experiment that was active
-then. A new experiment asks for its own setup again; the connection, the group and the detector
-carry over. The plans (``guide.experiments.<tab_id>`` in config.json) say which setup steps and
-problems belong to an experiment.
+an encoder zero and a skipped step count for the experiment that was active then. A new
+experiment asks for its own setup again; the connection, the group, the detector and the dark
+tare carry over (one tare covers every gain stage, see ``core.dark_tare``). The plans
+(``guide.experiments.<tab_id>`` in config.json) say which setup steps and problems belong to an
+experiment.
 """
 
 from __future__ import annotations
@@ -66,7 +67,7 @@ class GuideController(QObject):
         self._experiments: tuple[Experiment, ...] = ()
         self._experiment_chosen = False
         self._skipped: dict[str, set[str]] = {}  # tab id -> skipped setup steps
-        self._dark_tabs: set[str] = set()  # experiments whose dark current was tared
+        self._dark_tared = False  # every gain stage has a dark offset
         self._zeroed: dict[str, set[str]] = {e: set() for e in ENCODERS}  # encoder -> tab ids
         self._saved_points: dict[str, int] = {}  # tab id -> point count at its last save
         self._lost = False
@@ -84,7 +85,7 @@ class GuideController(QObject):
         detector.pdtia_id_changed.connect(self.refresh)
         detector.profile_changed.connect(self.refresh)
         detector.active_detector_changed.connect(self.refresh)
-        detector.dark_offset_changed.connect(self._on_dark_offset_changed)
+        detector.dark_tared_changed.connect(self._on_dark_tared_changed)
         measurement.group_changed.connect(self.refresh)
         measurement.started.connect(self.refresh)
         measurement.stopped.connect(self.refresh)
@@ -122,7 +123,7 @@ class GuideController(QObject):
             experiment_chosen=self._experiment_chosen,
             detector_selected=bool(self._detector.pdtia_id) or pm400,
             power_calibrated=self._detector.calibration_profile is not None or pm400,
-            dark_tared=tab in self._dark_tabs,
+            dark_tared=self._dark_tared,
             sample_zeroed=tab in self._zeroed["sample"],
             detector_zeroed=tab in self._zeroed["detector"],
             measuring=self._measurement.is_measuring,
@@ -219,12 +220,9 @@ class GuideController(QObject):
             self._encoder_fault = fault
             self.refresh()
 
-    @Slot(float)
-    def _on_dark_offset_changed(self, offset_v: float) -> None:
-        if offset_v != 0.0:
-            self._dark_tabs.add(self._tab_id)
-        else:  # the offset was reset: no experiment is tared any more
-            self._dark_tabs.clear()
+    @Slot(bool)
+    def _on_dark_tared_changed(self, tared: bool) -> None:
+        self._dark_tared = tared
         self.refresh()
 
     @Slot(str)

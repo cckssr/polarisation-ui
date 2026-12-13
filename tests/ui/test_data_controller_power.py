@@ -57,7 +57,7 @@ def test_power_matches_calibration_line(controller):
 
 
 def test_dark_tare_does_not_change_calibrated_power(controller):
-    controller._dark_V = _V0  # user tared in the dark at this gain
+    controller._dark_by_gain = {2: _V0}  # user tared in the dark at this gain
     frame = _poll(controller, 1.0)
     assert frame.power_W == pytest.approx(_SLOPE * (1.0 - _V0), rel=1e-6)
 
@@ -65,7 +65,7 @@ def test_dark_tare_does_not_change_calibrated_power(controller):
 @pytest.mark.parametrize("dark_V", [0.0, _V0, 0.003])
 def test_point_power_from_tared_intensity_matches_live_power(controller, dark_V):
     """Tabs derive power from Frame.intensity (tared, clipped) — must agree with power_W."""
-    controller._dark_V = dark_V
+    controller._dark_by_gain = {2: dark_V}
     frame = _poll(controller, 1.0)
     derived, conv = point_power(frame, frame.intensity)
     assert conv == pytest.approx(_SLOPE, rel=1e-6)
@@ -74,7 +74,7 @@ def test_point_power_from_tared_intensity_matches_live_power(controller, dark_V)
 
 def test_calibration_voltage_is_the_raw_untared_reading(controller):
     """Manual calibration points must live in the same (raw) domain the profile is applied to."""
-    controller._dark_V = 0.003
+    controller._dark_by_gain = {2: 0.003}
     seen: list[float] = []
     controller.calibration_voltage_updated.connect(seen.append)
     shown: list[float] = []
