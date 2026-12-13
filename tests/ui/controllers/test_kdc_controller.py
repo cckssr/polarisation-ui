@@ -18,7 +18,7 @@ class FakeZeroFindWorker(QThread):
     """Stands in for KDCZeroFindWorker: the test emits its signals by hand."""
 
     gain_requested = Signal(int)
-    finished = Signal(float)
+    completed = Signal(float)
     failed = Signal(str)
     log = Signal(str)
 
@@ -177,7 +177,7 @@ def test_the_zero_find_success_stores_the_offset_and_unlocks_the_controls(
 
     worker.gain_requested.emit(3)
     assert ctx.data.pdtia_gain == 3
-    worker.finished.emit(12.5)
+    worker.completed.emit(12.5)
 
     assert not ctx.kdc.zero_find_running
     assert not ctx.detector.gain_auto_suspended

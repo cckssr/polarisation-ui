@@ -95,7 +95,7 @@ class TestAutoPowerCalibrationWorker:
             device_manager=dm, actuator=PolariserActuator(kdc), pm=pm, params=params
         )
         worker.point_recorded.connect(lambda *args: received_points.append(args), _DIRECT)
-        worker.finished.connect(lambda p: finished_profiles.append(p), _DIRECT)
+        worker.completed.connect(lambda p: finished_profiles.append(p), _DIRECT)
         worker.failed.connect(lambda m: failed_messages.append(m), _DIRECT)
         worker.start()
         worker.wait(30_000)
@@ -169,7 +169,7 @@ class TestAutoPowerCalibrationWorker:
         worker = AutoPowerCalibrationWorker(
             device_manager=dm, actuator=PolariserActuator(kdc), pm=pm, params=params
         )
-        worker.finished.connect(lambda p: finished.append(p), _DIRECT)
+        worker.completed.connect(lambda p: finished.append(p), _DIRECT)
         worker.start()
         worker.wait(15_000)
 
@@ -216,7 +216,7 @@ class TestAlignPolariserWorker:
             settle_s=0.0,
         )
         worker.point_scanned.connect(lambda a, p: scanned_points.append((a, p)), _DIRECT)
-        worker.finished.connect(lambda a: finished_angles.append(a), _DIRECT)
+        worker.completed.connect(lambda a: finished_angles.append(a), _DIRECT)
         worker.failed.connect(lambda m: failed_messages.append(m), _DIRECT)
         worker.start()
         worker.wait(15_000)
@@ -298,7 +298,7 @@ class TestAlignPolariserWorker:
             params=params,
         )
         worker.point_recorded.connect(lambda *a: recorded.append(a), _DIRECT)
-        worker.finished.connect(lambda p: finished.append(p), _DIRECT)
+        worker.completed.connect(lambda p: finished.append(p), _DIRECT)
         worker.failed.connect(lambda m: failed.append(m), _DIRECT)
         worker.start()
         worker.wait(15_000)
@@ -382,7 +382,7 @@ class TestAutoPowerCalibrationWorkerNDMode:
             device_manager=dm, actuator=NDFilterActuator(nd), pm=pm, params=params
         )
         worker.point_recorded.connect(lambda *a: recorded.append(a), _DIRECT)
-        worker.finished.connect(lambda p: finished.append(p), _DIRECT)
+        worker.completed.connect(lambda p: finished.append(p), _DIRECT)
         worker.failed.connect(lambda m: failed.append(m), _DIRECT)
         worker.start()
         worker.wait(30_000)
@@ -443,7 +443,7 @@ class TestAutoPowerCalibrationWorkerNDMode:
             device_manager=dm, actuator=NDFilterActuator(nd), pm=ExplodingPM(), params=params
         )
         worker.point_recorded.connect(lambda *a: recorded.append(a), _DIRECT)
-        worker.finished.connect(lambda p: finished.append(p), _DIRECT)
+        worker.completed.connect(lambda p: finished.append(p), _DIRECT)
         worker.failed.connect(lambda m: failed.append(m), _DIRECT)
         worker.start()
         worker.wait(30_000)
@@ -567,7 +567,7 @@ class TestReturnPass:
         )
         worker.point_recorded.connect(lambda *a: recorded.append(a), _DIRECT)
         worker.progress.connect(lambda *a: progress.append(a), _DIRECT)
-        worker.finished.connect(finished.append, _DIRECT)
+        worker.completed.connect(finished.append, _DIRECT)
         worker.failed.connect(failed.append, _DIRECT)
         worker.log.connect(logs.append, _DIRECT)
         worker.start()

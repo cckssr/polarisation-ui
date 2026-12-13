@@ -257,7 +257,7 @@ class KdcController(QObject):
         worker = KDCZeroFindWorker(kdc=self.kdc, read_latest=lambda: self._last_frame, parent=self)
         self._zero_worker = worker
         worker.gain_requested.connect(self._on_zero_gain_requested)
-        worker.finished.connect(self._on_zero_finished)
+        worker.completed.connect(self._on_zero_finished)
         worker.failed.connect(self._on_zero_failed)
         worker.log.connect(self._status.info)
         worker.start()

@@ -761,7 +761,7 @@ class AutoPowerCalibrationWindow(QDialog):
             parent=self,
         )
         self._align_worker.progress.connect(self._on_align_progress)
-        self._align_worker.finished.connect(self._on_align_finished)
+        self._align_worker.completed.connect(self._on_align_finished)
         self._align_worker.failed.connect(self._on_align_failed)
         self._align_worker.log.connect(self._append_log)
 
@@ -892,7 +892,7 @@ class AutoPowerCalibrationWindow(QDialog):
         self._worker.gain_started.connect(self._on_gain_started)
         self._worker.point_recorded.connect(self._on_point_recorded)
         self._worker.progress.connect(self._on_progress)
-        self._worker.finished.connect(self._on_sweep_finished)
+        self._worker.completed.connect(self._on_sweep_finished)
         self._worker.failed.connect(self._on_sweep_failed)
         self._worker.log.connect(self._append_log)
 
@@ -974,7 +974,7 @@ class AutoPowerCalibrationWindow(QDialog):
         )
         self._nd_scan_worker.point_scanned.connect(self._on_nd_point_scanned)
         self._nd_scan_worker.progress.connect(self._on_progress)
-        self._nd_scan_worker.finished.connect(self._on_nd_scan_finished)
+        self._nd_scan_worker.completed.connect(self._on_nd_scan_finished)
         self._nd_scan_worker.failed.connect(self._on_nd_scan_failed)
         self._nd_scan_worker.log.connect(self._append_log)
 
@@ -1088,7 +1088,7 @@ class AutoPowerCalibrationWindow(QDialog):
         worker.point_scanned.connect(self.ui.ndLinearityPlot.add_point)
         worker.scan_finished.connect(self._on_nd_lin_scan_finished)
         worker.progress.connect(self._on_progress)
-        worker.finished.connect(self._on_nd_lin_finished)
+        worker.completed.connect(self._on_nd_lin_finished)
         worker.failed.connect(self._on_nd_lin_failed)
         worker.log.connect(self._append_log)
 
@@ -1208,7 +1208,7 @@ class AutoPowerCalibrationWindow(QDialog):
         )
         self._xcheck_worker.point_recorded.connect(self._on_xcheck_point_recorded)
         self._xcheck_worker.progress.connect(self._on_progress)
-        self._xcheck_worker.finished.connect(self._on_xcheck_finished)
+        self._xcheck_worker.completed.connect(self._on_xcheck_finished)
         self._xcheck_worker.failed.connect(self._on_xcheck_failed)
         self._xcheck_worker.log.connect(self._append_log)
 
@@ -1389,7 +1389,7 @@ class AutoPowerCalibrationWindow(QDialog):
         )
         self._verify_worker.level_done.connect(self._on_verify_level_done)
         self._verify_worker.progress.connect(self._on_progress)
-        self._verify_worker.finished.connect(self._on_verify_finished)
+        self._verify_worker.completed.connect(self._on_verify_finished)
         self._verify_worker.failed.connect(self._on_verify_failed)
         self._verify_worker.log.connect(self._append_log)
 

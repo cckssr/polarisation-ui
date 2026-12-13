@@ -116,7 +116,7 @@ class AutoPowerCalibrationWorker(QThread):
     """Off-main-thread worker that runs a full automated power calibration sweep.
 
     The caller is responsible for pausing DataController polling before
-    calling ``start()`` and for resuming it after ``finished`` or ``failed``
+    calling ``start()`` and for resuming it after ``completed`` or ``failed``
     is emitted.  This worker interacts directly with *device_manager* for
     PDTIA gain and ADC reads; no QTimer involvement here.
 
@@ -129,7 +129,7 @@ class AutoPowerCalibrationWorker(QThread):
         int, float, float, float
     )  # gain, angle_deg, detector_voltage, pm_power_W
     progress = Signal(int, int)
-    finished = Signal(object)  # PowerCalibrationProfile
+    completed = Signal(object)  # PowerCalibrationProfile
     failed = Signal(str)
     log = Signal(str)
 
@@ -247,7 +247,7 @@ class AutoPowerCalibrationWorker(QThread):
         profile.intensity_control = intensity_meta
 
         self.log.emit(_msg("sweep_complete"))
-        self.finished.emit(profile)
+        self.completed.emit(profile)
 
     def _run_sweep_polariser(
         self, profile: PowerCalibrationProfile, sat_threshold: float
@@ -726,7 +726,7 @@ class AlignPolariserWorker(QThread):
 
     point_scanned = Signal(float, float)  # (angle_deg, power_W)
     progress = Signal(int, int)  # (done, total)
-    finished = Signal(float)  # angle_max_deg
+    completed = Signal(float)  # angle_max_deg
     failed = Signal(str)
     log = Signal(str)
 
@@ -800,7 +800,7 @@ class AlignPolariserWorker(QThread):
         max_idx = max(range(len(scan)), key=lambda k: scan[k][1])
         angle_max, power_max = scan[max_idx]
         self.log.emit(_msg("align_maximum", angle=angle_max, power=power_max))
-        self.finished.emit(angle_max)
+        self.completed.emit(angle_max)
 
 
 class NDRangeScanWorker(QThread):
@@ -816,7 +816,7 @@ class NDRangeScanWorker(QThread):
 
     point_scanned = Signal(float, float)  # (position_deg, power_W)
     progress = Signal(int, int)  # (done, total)
-    finished = Signal(object)  # NDFilterRange
+    completed = Signal(object)  # NDFilterRange
     failed = Signal(str)
     log = Signal(str)
 
@@ -913,7 +913,7 @@ class NDRangeScanWorker(QThread):
                 range_db=result.dynamic_range_dB,
             )
         )
-        self.finished.emit(result)
+        self.completed.emit(result)
 
 
 class NDLinearityScanWorker(QThread):
@@ -933,7 +933,7 @@ class NDLinearityScanWorker(QThread):
     point_scanned = Signal(int, float, float)  # (scan index, position_deg, power_W)
     scan_finished = Signal(object)  # NDLinearityScan
     progress = Signal(int, int)  # (points done, points total over all scans)
-    finished = Signal(object)  # list[NDLinearityScan] — all scans of this run
+    completed = Signal(object)  # list[NDLinearityScan] — all scans of this run
     failed = Signal(str)
     log = Signal(str)
 
@@ -1037,7 +1037,7 @@ class NDLinearityScanWorker(QThread):
             completed.append(result)
             self.scan_finished.emit(result)
 
-        self.finished.emit(completed)
+        self.completed.emit(completed)
 
 
 class DetectorCrossCheckWorker(QThread):
@@ -1055,7 +1055,7 @@ class DetectorCrossCheckWorker(QThread):
 
     point_recorded = Signal(float, float, float)  # (position_deg, power_a_W, power_b_W)
     progress = Signal(int, int)  # (done, total)
-    finished = Signal(object)  # DetectorComparisonResult
+    completed = Signal(object)  # DetectorComparisonResult
     failed = Signal(str)
     log = Signal(str)
 
@@ -1148,7 +1148,7 @@ class DetectorCrossCheckWorker(QThread):
                 verdict=verdict,
             )
         )
-        self.finished.emit(result)
+        self.completed.emit(result)
 
 
 class GainCrossCheckWorker(QThread):
@@ -1167,7 +1167,7 @@ class GainCrossCheckWorker(QThread):
 
     level_done = Signal(object)  # GainCrossCheckLevel
     progress = Signal(int, int)  # (done, total)
-    finished = Signal(object)  # GainCrossCheckResult
+    completed = Signal(object)  # GainCrossCheckResult
     failed = Signal(str)
     log = Signal(str)
 
@@ -1315,7 +1315,7 @@ class GainCrossCheckWorker(QThread):
                 verdict=verdict,
             )
         )
-        self.finished.emit(result)
+        self.completed.emit(result)
 
     def _average_adc_voltage(self) -> float | None:
         """Return the mean of up to detector_samples ADC voltage reads, or None if all failed."""
@@ -1350,7 +1350,7 @@ class KDCSweepWorker(QThread):
 
     point_scanned = Signal(float, float, float, object)  # (angle, kdc_pos, intensity_V, Frame|None)
     progress = Signal(int, int)
-    finished = Signal()
+    completed = Signal()
     failed = Signal(str)
     log = Signal(str)
 
@@ -1423,7 +1423,7 @@ class KDCSweepWorker(QThread):
             self.progress.emit(i + 1, n)
             self.log.emit(f"  θ={angle_set:.1f}° | pos={actual_pos:.2f}° | I={intensity_V:.4f} V")
 
-        self.finished.emit()
+        self.completed.emit()
 
     def _read_settled(self, after_ts: float) -> "tuple[float, Frame | None]":
         """Wait until the averaged reading holds only light measured after the move.
@@ -1470,7 +1470,7 @@ class KDCZeroFindWorker(QThread):
            coarse minimum in 0.5° steps, waiting at each step for a frame
            timestamped after the move (not a fixed sleep).
         4. Request PDTIA gain 1 again (the agreed rest state), move the stage
-           to the fine minimum, and emit ``finished(offset_deg)``.
+           to the fine minimum, and emit ``completed(offset_deg)``.
 
     Gain changes cannot be applied directly from this thread: setting PDTIA
     gain pauses/resumes ``DataController``'s poll ``QTimer``, which must only
@@ -1487,7 +1487,7 @@ class KDCZeroFindWorker(QThread):
 
     gain_requested = Signal(int)
     progress = Signal(int, int)
-    finished = Signal(float)  # offset_deg
+    completed = Signal(float)  # offset_deg
     failed = Signal(str)
     log = Signal(str)
 
@@ -1594,7 +1594,7 @@ class KDCZeroFindWorker(QThread):
             self._kdc.move_to(fine_angle)
 
         # The extinction repeats every 180°: report it in [0°, 180°) like the coarse range.
-        self.finished.emit(fine_angle % 180.0)
+        self.completed.emit(fine_angle % 180.0)
 
     # ── Gain synchronisation ─────────────────────────────────────────────────
 

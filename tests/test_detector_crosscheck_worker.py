@@ -49,7 +49,7 @@ class TestDetectorCrossCheckWorker:
             tolerance_pct=10.0,
         )
         worker.point_recorded.connect(lambda *a: points.append(a), _DIRECT)
-        worker.finished.connect(lambda r: results.append(r), _DIRECT)
+        worker.completed.connect(lambda r: results.append(r), _DIRECT)
         worker.failed.connect(lambda m: failures.append(m), _DIRECT)
         worker.start()
         worker.wait(10_000)

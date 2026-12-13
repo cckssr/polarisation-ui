@@ -104,7 +104,7 @@ class TestKDCSweepWorker:
             lambda angle, pos, i, frame: points.append((angle, pos, i)), _DIRECT
         )
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -127,7 +127,7 @@ class TestKDCSweepWorker:
             settle_ms=1,
         )
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -149,7 +149,7 @@ class TestKDCSweepWorker:
             settle_ms=1,
         )
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -205,7 +205,7 @@ class TestKDCSweepWorker:
         points = []
         worker.point_scanned.connect(lambda angle, pos, i, fr: points.append(fr), _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -314,7 +314,7 @@ class TestKDCZeroFindWorker:
         gains: list[int] = []
         worker.gain_requested.connect(gains.append, _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=20000, raising=True) as blocker:
+        with qtbot.waitSignal(worker.completed, timeout=20000, raising=True) as blocker:
             worker.start()
 
         worker.wait(2000)
@@ -330,7 +330,7 @@ class TestKDCZeroFindWorker:
         gains: list[int] = []
         worker.gain_requested.connect(gains.append, _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=15000, raising=True) as blocker:
+        with qtbot.waitSignal(worker.completed, timeout=15000, raising=True) as blocker:
             worker.start()
 
         worker.wait(2000)
@@ -346,7 +346,7 @@ class TestKDCZeroFindWorker:
         worker = KDCZeroFindWorker(kdc=kdc, read_latest=source.read_latest)
         worker.gain_requested.connect(source.set_gain, _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=15000, raising=True) as blocker:
+        with qtbot.waitSignal(worker.completed, timeout=15000, raising=True) as blocker:
             worker.start()
 
         worker.wait(2000)
@@ -360,7 +360,7 @@ class TestKDCZeroFindWorker:
         worker = KDCZeroFindWorker(kdc=kdc, read_latest=source.read_latest)
         worker.gain_requested.connect(source.set_gain, _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=15000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=15000, raising=True):
             worker.start()
 
         worker.wait(2000)

@@ -375,7 +375,7 @@ class MalusTab(PlotTabBase):
         )
         self._sweep_worker.point_scanned.connect(self._on_sweep_point)
         self._sweep_worker.progress.connect(self._on_sweep_progress)
-        self._sweep_worker.finished.connect(self._on_sweep_finished)
+        self._sweep_worker.completed.connect(self._on_sweep_finished)
         self._sweep_worker.failed.connect(self._on_sweep_failed)
         self._sweep_worker.log.connect(lambda msg: self.status_message.emit("info", msg))
         self._ui.buttonStartSweep.setEnabled(False)
