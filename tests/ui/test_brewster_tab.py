@@ -120,3 +120,37 @@ def test_reset_clears_points(qtbot, tab):
         tab.on_reset()
 
     assert tab.get_saved_points() == []
+
+
+def _gain_frame(detector_angle: float, intensity: float, gain: int) -> Frame:
+    return Frame(
+        ts_ms=1000,
+        sample_angle=30.0,
+        detector_angle=detector_angle,
+        intensity=intensity,
+        pdtia_gain=gain,
+    )
+
+
+def test_a_gain_switch_restarts_the_detector_scan(tab):
+    warnings: list[tuple[str, str]] = []
+    tab.status_message.connect(lambda level, text: warnings.append((level, text)))
+    tab.on_measurement_started()
+    tab.on_frame(_gain_frame(50.0, 2.4, gain=3))
+    tab.on_frame(_gain_frame(52.0, 2.2, gain=3))
+    assert tab._peak_intensity == pytest.approx(2.4)
+
+    tab.on_frame(_gain_frame(54.0, 0.3, gain=2))  # AUTO switched down a stage
+
+    assert tab._peak_intensity == pytest.approx(0.3)  # the gain-3 volts are gone
+    assert tab._peak_angle == pytest.approx(54.0)
+    assert warnings and warnings[-1][0] == "warning"
+    tab._save_point_max()
+    assert tab.get_saved_points()[-1].pdtia_gain == 2
+
+
+def test_an_unchanged_gain_keeps_the_scan(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_gain_frame(50.0, 2.4, gain=3))
+    tab.on_frame(_gain_frame(52.0, 2.2, gain=3))
+    assert tab._peak_intensity == pytest.approx(2.4)

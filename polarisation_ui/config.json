@@ -1407,6 +1407,7 @@
     },
     "tabs": {
       "brewster_no_peak": "Kein Maximum verfügbar",
+      "brewster_gain_changed": "Gainstufe gewechselt – der Detektor-Scan beginnt neu, damit das Maximum nur Werte einer Stufe vergleicht.",
       "brewster_no_points_to_delete": "Keine Punkte zum Löschen",
       "brewster_delete_failed": "Punkt konnte nicht gelöscht werden",
       "ellipsometry_power_required": "Leistungsmessung erforderlich — Ellipsometrie deaktiviert",

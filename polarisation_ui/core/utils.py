@@ -92,6 +92,10 @@ def windowed_average_intensity(
     rather than a single noisy sample. Frames are assumed to be already
     time-ordered (oldest first), as they are in each tab's ring buffer.
 
+    Only frames taken at the latest frame's PD-TIA gain and detector count: the
+    voltages of two gain stages are different scales, and the returned latest frame
+    supplies the gain and conversion factor the mean is stored with.
+
     Args:
         frames: Time-ordered frames (typically a small ring buffer); may be empty.
         window_ms: Trailing window width in milliseconds, measured back from
@@ -105,7 +109,14 @@ def windowed_average_intensity(
         return float("nan"), None
     latest = frames[-1]
     cutoff_ms = latest.ts_ms - window_ms
-    valid = [f.intensity for f in frames if f.ts_ms >= cutoff_ms and not math.isnan(f.intensity)]
+    valid = [
+        f.intensity
+        for f in frames
+        if f.ts_ms >= cutoff_ms
+        and not math.isnan(f.intensity)
+        and f.pdtia_gain == latest.pdtia_gain
+        and f.detector == latest.detector
+    ]
     if not valid:
         return float("nan"), latest
     return sum(valid) / len(valid), latest
