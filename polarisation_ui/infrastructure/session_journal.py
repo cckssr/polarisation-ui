@@ -25,6 +25,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from polarisation_ui.core.exceptions import JournalExportError
 from polarisation_ui.core.models import Frame
 from polarisation_ui.infrastructure.logging import Debug
 
@@ -172,7 +173,8 @@ class SessionJournal:
         Closes the write handle first if still open, so the read pass here
         never races a still-open write handle (avoids a sharing violation on
         Windows).  Returns the number of rows written.  Calls finalize()
-        afterwards unless *finalize* is False.
+        afterwards unless *finalize* is False; a failed export raises
+        ``JournalExportError`` and leaves the journal recoverable.
         """
         if self.is_active:
             self.close()
@@ -201,7 +203,8 @@ class SessionJournal:
     def export_orphan(cls, session_dir: Path, output_path: Path) -> int:
         """Export an orphaned session to *output_path* and mark it finalized.
 
-        Returns the number of data rows exported.
+        Returns the number of data rows exported. A failed export raises
+        ``JournalExportError`` and leaves the session an orphan, so it is offered again.
         """
         journal_path = session_dir / "journal.csv"
         rows = _copy_data_rows(journal_path, output_path)
@@ -218,6 +221,10 @@ def _copy_data_rows(src: Path, dst: Path) -> int:
 
     Comments (lines starting with ``#``) and gap rows are skipped.
     Returns the number of data rows written.
+
+    Raises:
+        JournalExportError: *src* could not be read or *dst* not written; an
+            incomplete *dst* is removed.
     """
     rows_written = 0
     try:
@@ -240,6 +247,8 @@ def _copy_data_rows(src: Path, dst: Path) -> int:
                     if len(row) >= 4:
                         writer.writerow(row[:4])
                         rows_written += 1
-    except (OSError, csv.Error, StopIteration) as e:
+    except (OSError, csv.Error, UnicodeError) as e:
         Debug.error(f"SessionJournal export failed: {e}")
+        dst.unlink(missing_ok=True)
+        raise JournalExportError(str(e)) from e
     return rows_written

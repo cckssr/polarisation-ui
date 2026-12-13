@@ -72,6 +72,12 @@ class NDStageTimeoutError(NDStageError):
     pass
 
 
+class JournalExportError(Exception):
+    """Raised when a session journal cannot be exported (read or write failed)."""
+
+    pass
+
+
 class PM400Error(Exception):
     """Raised when PM400 power meter communication fails."""
 

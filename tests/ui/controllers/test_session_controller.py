@@ -272,6 +272,19 @@ def test_unfinished_journals_are_detected_exported_and_finalized(
     assert session.find_orphans() == []
 
 
+def test_a_failed_orphan_export_is_reported_and_offered_again(
+    make_session, paths, tmp_path, ctx, record
+) -> None:
+    session = make_session()
+    first = _orphan(paths["journals"], "20260101T000000_000001")
+    status = record(ctx.status.message)
+
+    assert session.export_orphan(first, tmp_path / "no_such_dir" / "recovered.csv") is None
+
+    assert status.last()[0] == "error"
+    assert session.find_orphans() == [first]
+
+
 def test_dismissed_orphans_are_deleted(make_session, paths) -> None:
     session = make_session()
     orphans = [_orphan(paths["journals"], f"2026010{i}T000000_000000") for i in (1, 2)]

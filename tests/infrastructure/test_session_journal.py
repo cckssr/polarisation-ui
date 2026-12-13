@@ -263,6 +263,43 @@ class TestOrphanDetection:
         assert (j.session_dir / "finalized").exists()
         assert out.exists()
 
+    def test_a_failed_orphan_export_keeps_the_orphan(self, tmp_journal_base, tmp_path):
+        from polarisation_ui.core.exceptions import JournalExportError
+
+        j = SessionJournal()
+        j.start()
+        j.append_frame(_make_frame(ts_ms=42))
+        j.close()
+
+        out = tmp_path / "missing_dir" / "recovered.csv"  # cannot be written
+        with pytest.raises(JournalExportError):
+            SessionJournal.export_orphan(j.session_dir, out)
+        assert not (j.session_dir / "finalized").exists()
+        assert SessionJournal.find_orphans() == [j.session_dir]
+
+    def test_a_failed_export_leaves_the_journal_recoverable(self, tmp_journal_base, tmp_path):
+        from polarisation_ui.core.exceptions import JournalExportError
+
+        j = SessionJournal()
+        j.start()
+        j.append_frame(_make_frame(ts_ms=42))
+        with pytest.raises(JournalExportError):
+            j.export_to_csv(tmp_path / "missing_dir" / "out.csv", finalize=True)
+        assert not (j.session_dir / "finalized").exists()
+
+    def test_an_unreadable_journal_removes_the_incomplete_output(self, tmp_journal_base, tmp_path):
+        from polarisation_ui.core.exceptions import JournalExportError
+
+        j = SessionJournal()
+        j.start()
+        j.append_frame(_make_frame(ts_ms=42))
+        j.close()
+        j.journal_path.write_bytes(b"\xff\xfe not utf-8 \xff")
+        out = tmp_path / "recovered.csv"
+        with pytest.raises(JournalExportError):
+            SessionJournal.export_orphan(j.session_dir, out)
+        assert not out.exists()
+
 
 # ── Crash simulation ──────────────────────────────────────────────────────────
 

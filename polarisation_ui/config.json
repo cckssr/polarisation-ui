@@ -1316,7 +1316,8 @@
       "lost_title": "Verbindung verloren",
       "lost_text": "Verbindung nach {count} Messpunkten verloren.\nTeildaten jetzt exportieren?",
       "partial_export_title": "Teildaten exportieren",
-      "partial_exported": "{rows} Teildaten gespeichert: {path}"
+      "partial_exported": "{rows} Teildaten gespeichert: {path}",
+      "export_failed": "Export nach {path} fehlgeschlagen: {error} – die Sitzungsdaten bleiben erhalten."
     },
     "encoder_debug": {
       "not_connected": "Nicht verbunden",
