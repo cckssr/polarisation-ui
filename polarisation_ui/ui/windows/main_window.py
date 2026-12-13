@@ -593,5 +593,6 @@ class MainWindow(QMainWindow):
         Debug.info("Closing application...")
         if self._persist:
             self._save_layout()
+        self.tabs.shutdown()  # sweep threads end before the stage is released
         self.ctx.shutdown()
         event.accept()

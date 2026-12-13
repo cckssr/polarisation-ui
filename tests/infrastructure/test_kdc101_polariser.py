@@ -164,6 +164,21 @@ class TestMoveTo:
         with pytest.raises(KDC101TimeoutError):
             kdc.move_to(45.0, timeout=0.05)
 
+    def test_a_wait_ends_at_once_when_the_stage_is_disconnected(self, connected):
+        """A disconnect mid-move must not leave the waiting thread spinning until the timeout."""
+        kdc, mock_motor = connected
+        reads = iter(range(10_000))
+
+        def position() -> float:
+            n = next(reads)
+            if n == 3:
+                kdc._motor = None  # another thread disconnected the stage
+            return float(n)  # still moving
+
+        mock_motor.get_position.side_effect = position
+        with pytest.raises(KDC101Error, match="not connected"):
+            kdc.move_to(45.0, timeout=60.0)
+
     def test_move_to_wraps_thorlabs_error(self, connected):
         kdc, mock_motor = connected
         mock_motor.move_to.side_effect = _FakeThorlabsError("bad position")

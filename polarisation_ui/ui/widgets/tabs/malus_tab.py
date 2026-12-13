@@ -35,7 +35,7 @@ from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.infrastructure.qt_threads import KDCSweepWorker
 from polarisation_ui.pyqt.ui_malus_tab import Ui_MalusTab
 from polarisation_ui.ui.i18n import apply_strings
-from polarisation_ui.ui.widgets.plot_tab_base import ConnState, PlotTabBase
+from polarisation_ui.ui.widgets.plot_tab_base import ConnState, PlotTabBase, stop_kdc_sweep
 from polarisation_ui.ui.widgets.tab_title import TabTitle
 from polarisation_ui.ui.widgets.vscroll import lock_vertical_scroll
 
@@ -129,6 +129,10 @@ class MalusTab(PlotTabBase):
         self._ui.buttonClear.setEnabled(True)
         self._on_table_selection_changed()
         self._update_sweep_button_state()
+
+    def shutdown(self) -> None:
+        """Abort a running sweep and wait for its thread before the stage is released."""
+        stop_kdc_sweep(self._sweep_worker, self._kdc)
 
     def on_measurement_stopped(self) -> None:
         """Disable manual-entry and sweep controls until the next session."""

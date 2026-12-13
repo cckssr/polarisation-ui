@@ -159,6 +159,11 @@ class TabHost(QObject):
         for tab in self._tabs:
             tab.on_measurement_stopped()
 
+    def shutdown(self) -> None:
+        """Stop every tab's background work before the devices are released."""
+        for tab in self._tabs:
+            tab.shutdown()
+
     @Slot()
     def reset_all(self) -> None:
         """Clear the data of every tab."""

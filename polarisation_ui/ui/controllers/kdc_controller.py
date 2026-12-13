@@ -294,11 +294,17 @@ class KdcController(QObject):
     def shutdown(self) -> None:
         """Stop the poll timer and workers, release the stage (window close)."""
         self._position_timer.stop()
+        zero = self._zero_worker
+        if zero is not None and zero.isRunning():
+            zero.abort()
+            if self.kdc.is_connected():
+                try:
+                    self.kdc.stop()  # end a move the zero search is waiting on
+                except KDC101Error as exc:
+                    Debug.warning(f"Could not stop the KDC101 for shutdown: {exc}")
         for worker in (self._zero_worker, self._home_worker):
-            if worker is not None and worker.isRunning():
-                if worker is self._zero_worker:
-                    worker.abort()
-                worker.wait(3000)
+            if worker is not None and worker.isRunning() and not worker.wait(10_000):
+                Debug.error(f"{type(worker).__name__} still running at shutdown")
         if self.kdc.is_connected():
             self.kdc.disconnect()
         if self._registered:

@@ -53,7 +53,7 @@ from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.infrastructure.qt_threads import KDCSweepWorker
 from polarisation_ui.pyqt.ui_ellipsometry_tab import Ui_EllipsometryTab
 from polarisation_ui.ui.i18n import apply_strings
-from polarisation_ui.ui.widgets.plot_tab_base import ConnState, PlotTabBase
+from polarisation_ui.ui.widgets.plot_tab_base import ConnState, PlotTabBase, stop_kdc_sweep
 from polarisation_ui.ui.widgets.tab_title import TabTitle
 from polarisation_ui.ui.widgets.vscroll import lock_vertical_scroll
 
@@ -188,6 +188,10 @@ class EllipsometryTab(PlotTabBase):
             self._buffer.clear()
         self._update_gates()
         self._update_delete_buttons()
+
+    def shutdown(self) -> None:
+        """Abort a running sweep and wait for its thread before the stage is released."""
+        stop_kdc_sweep(self._sweep_worker, self._kdc)
 
     def on_measurement_stopped(self) -> None:
         """Abort any running sweep and disable entry/sweep/accept controls."""

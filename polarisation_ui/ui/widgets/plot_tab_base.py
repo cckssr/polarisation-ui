@@ -8,12 +8,41 @@ TabRegistry gates tabs whose required_modules are not currently injected.
 from __future__ import annotations
 
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QWidget
 
+from polarisation_ui.core.exceptions import KDC101Error
 from polarisation_ui.core.models import Frame
 from polarisation_ui.infrastructure.config import AppConfig, default_config
+from polarisation_ui.infrastructure.logging import Debug
+
+if TYPE_CHECKING:
+    from polarisation_ui.infrastructure.devices.kdc101_polariser import KDC101Polariser
+    from polarisation_ui.infrastructure.qt_threads import KDCSweepWorker
+
+# How long a closing window waits for a stopped sweep thread to finish its last step.
+_SWEEP_STOP_TIMEOUT_MS = 10_000
+
+
+def stop_kdc_sweep(worker: KDCSweepWorker | None, kdc: KDC101Polariser | None) -> None:
+    """Abort a running KDC sweep, halt the stage and wait for the sweep thread to end.
+
+    Called before the window releases the stage: a ``QThread`` destroyed while it runs
+    takes the whole process down, and a sweep blocked in a move would otherwise keep
+    waiting for the stage to settle.
+    """
+    if worker is None or not worker.isRunning():
+        return
+    worker.abort()
+    if kdc is not None and kdc.is_connected():
+        try:
+            kdc.stop()
+        except KDC101Error as exc:
+            Debug.warning(f"Could not stop the KDC101 for shutdown: {exc}")
+    if not worker.wait(_SWEEP_STOP_TIMEOUT_MS):
+        Debug.error("KDC sweep thread still running at shutdown")
 
 
 class ConnState(Enum):
@@ -73,6 +102,9 @@ class PlotTabBase(QWidget):
 
     def on_measurement_stopped(self) -> None:
         """Called when a measurement session stops (disable plot interaction buttons)."""
+
+    def shutdown(self) -> None:
+        """Called before the window closes: stop background threads the tab started."""
 
     # --- inbound injection ---------------------------------------------------
 
