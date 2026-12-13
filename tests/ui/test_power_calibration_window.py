@@ -498,6 +498,15 @@ def test_closing_disconnects_an_own_pm400(window: PowerCalibrationWindow) -> Non
     assert not window._pm.is_connected()
 
 
+def test_closing_twice_disconnects_the_live_voltage_once(
+    window: PowerCalibrationWindow, recwarn: pytest.WarningsRecorder
+) -> None:
+    window.close()
+    window.show()
+    window.close()
+    assert not [w for w in recwarn if issubclass(w.category, RuntimeWarning)]
+
+
 # ── profile save and load ────────────────────────────────────────────────────
 
 
