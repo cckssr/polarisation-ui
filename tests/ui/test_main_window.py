@@ -903,7 +903,6 @@ CHECKED_SOURCES = [
     UI_DIR / "context.py",
     UI_DIR / "widgets" / "tab_host.py",
     UI_DIR / "guide.py",
-    UI_DIR / "widgets" / "guide_bar.py",
     *PANEL_SOURCES,
     *sorted((UI_DIR / "controllers").glob("*.py")),
     INFRA_DIR / "qt_threads.py",
@@ -1007,6 +1006,7 @@ FORM_ROOTS = {
     "readout_panel": lambda w: w.ui.readoutPanel,
     "measurement_panel": lambda w: w.ui.measurementPanel,
     "save_panel": lambda w: w.ui.savePanel,
+    "guide_panel": lambda w: w.ui.guidePanel,
 }
 TOOLBAR_ACTIONS = (
     "actionAcquisitionSettings",

@@ -127,7 +127,7 @@ class AppContext:
             journal_base=journal_base,
             parent=parent,
         )
-        guide = GuideController(connection, detector, measurement, data, parent=parent)
+        guide = GuideController(config, connection, detector, measurement, data, kdc, parent=parent)
         return cls(
             config=config,
             status=status,

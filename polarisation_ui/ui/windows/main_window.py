@@ -1,10 +1,10 @@
 """Main window of the Goniometer Polarisation UI.
 
 A thin shell around the Designer form ``main_window.ui``: toolbar, docks (device panels left;
-readout, measurement and save right; event log below), experiment tabs in the central
-``QTabWidget`` and the student guide in the status bar (:mod:`polarisation_ui.ui.guide`). It
-builds the :class:`AppContext`, wires controllers and panels, persists the layout and opens the
-auxiliary windows. Logic lives in ``ui/controllers/``, widget mapping in ``ui/widgets/panels/``.
+student guide, readout, measurement and save right, see :mod:`polarisation_ui.ui.guide`; event
+log below), experiment tabs in the central ``QTabWidget``. It builds the :class:`AppContext`,
+wires controllers and panels, persists the layout and opens the auxiliary windows. Logic lives
+in ``ui/controllers/``, widget mapping in ``ui/widgets/panels/``.
 """
 
 from __future__ import annotations
@@ -80,14 +80,9 @@ class MainWindow(QMainWindow):
         self.ui.setupUi(self)
         apply_strings(self, self.config.section("ui").get("main_window", {}))
         ui = self.ui
-        for panel in (
-            ui.arduinoPanel,
-            ui.kdcPanel,
-            ui.detectorPanel,
-            ui.readoutPanel,
-            ui.measurementPanel,
-            ui.savePanel,
-        ):
+        for panel in (ui.arduinoPanel, ui.kdcPanel, ui.detectorPanel, ui.guidePanel):
+            panel.apply_config(self.config)
+        for panel in (ui.readoutPanel, ui.measurementPanel, ui.savePanel):
             panel.apply_config(self.config)
         ui.sampleStagePanel.apply_config(self.config, "sample")
         ui.detectorStagePanel.apply_config(self.config, "detector")

@@ -1,20 +1,41 @@
 """GuideController: follows the application state and announces the next guide step.
 
-The step logic is :func:`polarisation_ui.core.guide.current_step`; this controller only
-collects the :class:`~polarisation_ui.core.guide.GuideState` from the other controllers. The
-active experiment tab and its point count come from the window (``set_active_tab``), because
-the tabs are widgets. Which widgets a step points at and its texts are the window's business.
+The step logic is :func:`polarisation_ui.core.guide.current_step`; this controller only collects
+the :class:`~polarisation_ui.core.guide.GuideState` from the other controllers. The experiment
+tabs and their point counts come from the window (``set_experiments``), because the tabs are
+widgets. Which widgets a step points at and its texts are the window's business.
+
+The program is not restarted between experiments, so the setup is tracked per experiment (tab):
+a dark-current tare, an encoder zero and a skipped step count for the experiment that was active
+then. A new experiment asks for its own setup again; the connection, the group and the detector
+carry over. The plans (``guide.experiments.<tab_id>`` in config.json) say which setup steps and
+problems belong to an experiment.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 from PySide6.QtCore import QObject, Signal, Slot
 
-from polarisation_ui.core.guide import OPTIONAL_STEPS, GuideState, GuideStep, current_step
+from polarisation_ui.core.detector import is_adc_saturated
+from polarisation_ui.core.guide import (
+    STEP_EXPERIMENT,
+    Experiment,
+    ExperimentPlan,
+    GuideState,
+    GuideStep,
+    current_step,
+    experiment_entries,
+)
+from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.ui.controllers.connection_controller import ConnectionController
 from polarisation_ui.ui.controllers.data_controller import DataController
 from polarisation_ui.ui.controllers.detector_controller import DetectorController
+from polarisation_ui.ui.controllers.kdc_controller import KdcController
 from polarisation_ui.ui.controllers.measurement_controller import MeasurementController
+
+ENCODERS = ("sample", "detector")
 
 
 class GuideController(QObject):
@@ -24,10 +45,12 @@ class GuideController(QObject):
 
     def __init__(
         self,
+        config: AppConfig,
         connection: ConnectionController,
         detector: DetectorController,
         measurement: MeasurementController,
         data: DataController,
+        kdc: KdcController,
         parent: QObject | None = None,
     ) -> None:
         """Subscribe to the controllers; call :meth:`refresh` once the window is wired."""
@@ -36,69 +59,118 @@ class GuideController(QObject):
         self._detector = detector
         self._measurement = measurement
         self._data = data
-        self._skipped: set[str] = set()
+        self._kdc = kdc
+        plans = config.get("guide.experiments", {}) or {}
+        self._plans = {tab: ExperimentPlan.from_mapping(p) for tab, p in plans.items()}
         self._tab_id = ""
-        self._points = 0
+        self._experiments: tuple[Experiment, ...] = ()
+        self._experiment_chosen = False
+        self._skipped: dict[str, set[str]] = {}  # tab id -> skipped setup steps
+        self._dark_tabs: set[str] = set()  # experiments whose dark current was tared
+        self._zeroed: dict[str, set[str]] = {e: set() for e in ENCODERS}  # encoder -> tab ids
         self._saved_points: dict[str, int] = {}  # tab id -> point count at its last save
-        self._dark_tared = False
-        self._zeroed: set[str] = set()
+        self._lost = False
+        self._reconnecting = False
+        self._saturated = False
+        self._encoder_fault = False
         self._step: GuideStep | None = None
 
         connection.connected_changed.connect(self._on_connected_changed)
+        connection.link_state_changed.connect(self._on_link_state)
+        connection.lost.connect(self._on_lost)
         connection.zeroed.connect(self._on_zeroed)
+        data.intensity_updated.connect(self._on_intensity)
+        data.diagnostics_updated.connect(self._on_diagnostics)
         detector.pdtia_id_changed.connect(self.refresh)
+        detector.profile_changed.connect(self.refresh)
         detector.active_detector_changed.connect(self.refresh)
         detector.dark_offset_changed.connect(self._on_dark_offset_changed)
         measurement.group_changed.connect(self.refresh)
         measurement.started.connect(self.refresh)
         measurement.stopped.connect(self.refresh)
         measurement.saved.connect(self._on_saved)
+        kdc.connected_changed.connect(self.refresh)
 
     # ---- state ---------------------------------------------------------------------------
     @property
     def step(self) -> GuideStep:
         """The step shown now."""
         if self._step is None:
-            self._step = current_step(self.state(), self._skipped, self._tab_id)
+            self._step = self._compute()
         return self._step
 
+    @property
+    def tab_id(self) -> str:
+        """The active experiment tab ("" if none)."""
+        return self._tab_id
+
+    def plan(self, tab_id: str | None = None) -> ExperimentPlan:
+        """The plan of ``tab_id`` (default: the active tab); a full plan for unknown tabs."""
+        return self._plans.get(self._tab_id if tab_id is None else tab_id, ExperimentPlan())
+
     def state(self) -> GuideState:
-        """The application state as the guide sees it."""
+        """The application state as the guide sees it (setup flags of the active experiment)."""
+        tab = self._tab_id
+        points = next((e.points for e in self._experiments if e.tab_id == tab), 0)
+        connected = self._connection.is_connected
+        pm400 = self._data.is_pm400_active
         return GuideState(
-            connected=self._connection.is_connected,
+            connected=connected,
+            link_lost=self._lost,
+            reconnecting=connected and self._reconnecting,
             group_selected=self._measurement.group_selected,
-            detector_selected=bool(self._detector.pdtia_id) or self._data.is_pm400_active,
-            dark_tared=self._dark_tared,
-            sample_zeroed="sample" in self._zeroed,
-            detector_zeroed="detector" in self._zeroed,
+            experiment_chosen=self._experiment_chosen,
+            detector_selected=bool(self._detector.pdtia_id) or pm400,
+            power_calibrated=self._detector.calibration_profile is not None or pm400,
+            dark_tared=tab in self._dark_tabs,
+            sample_zeroed=tab in self._zeroed["sample"],
+            detector_zeroed=tab in self._zeroed["detector"],
             measuring=self._measurement.is_measuring,
-            points=self._points,
-            saved=self._points > 0 and self._saved_points.get(self._tab_id) == self._points,
+            points=points,
+            saved=points > 0 and self._saved_points.get(tab) == points,
+            saturated=self._saturated,
+            encoder_fault=self._encoder_fault,
+            kdc_connected=self._kdc.is_connected,
         )
+
+    def _compute(self) -> GuideStep:
+        entries = experiment_entries(self._experiments, self._tab_id, self._saved_points)
+        skipped = self._skipped.get(self._tab_id, set())
+        return current_step(self.state(), self.plan(), skipped, self._tab_id, entries)
 
     @Slot()
     def refresh(self) -> None:
-        """Recompute the step; announce it when it changed."""
-        step = current_step(self.state(), self._skipped, self._tab_id)
+        """Recompute the step; announce it when anything shown changed."""
+        step = self._compute()
         if step != self._step:
             self._step = step
             self.step_changed.emit(step)
 
-    # ---- inputs --------------------------------------------------------------------------
-    @Slot(str, int)
-    def set_active_tab(self, tab_id: str, points: int) -> None:
-        """The active experiment tab and its number of saved points."""
-        self._tab_id = tab_id
-        self._points = points
+    # ---- inputs from the window ----------------------------------------------------------
+    def set_experiments(self, active: str, experiments: Sequence[Experiment]) -> None:
+        """The active experiment tab and every experiment with its saved points."""
+        self._tab_id = active
+        self._experiments = tuple(experiments)
         self.refresh()
 
     @Slot()
-    def skip(self) -> None:
-        """Skip the current step if it is optional (a setup step)."""
-        step_id = self.step.step_id
-        if step_id in OPTIONAL_STEPS:
-            self._skipped.add(step_id)
+    def confirm_experiment(self) -> None:
+        """The user picked the experiment (clicked a tab or confirmed the active one)."""
+        if not self._experiment_chosen:
+            self._experiment_chosen = True
             self.refresh()
+
+    @Slot()
+    def skip(self) -> None:
+        """Skip the current step if it is optional; the experiment step keeps the active tab."""
+        step = self.step
+        if not step.optional:
+            return
+        if step.step_id == STEP_EXPERIMENT:
+            self.confirm_experiment()
+            return
+        self._skipped.setdefault(self._tab_id, set()).add(step.step_id)
+        self.refresh()
 
     @Slot()
     def restart(self) -> None:
@@ -106,23 +178,57 @@ class GuideController(QObject):
         self._skipped.clear()
         self.refresh()
 
+    # ---- inputs from the controllers -----------------------------------------------------
     @Slot(bool)
     def _on_connected_changed(self, connected: bool) -> None:
-        if not connected:
-            self._zeroed.clear()  # the encoder zero is firmware RAM: a new link may lose it
+        if connected:
+            self._lost = False
+            self._reconnecting = False
+        else:  # the encoder zero is firmware RAM: a new link may lose it
+            for tabs in self._zeroed.values():
+                tabs.clear()
+        self.refresh()
+
+    @Slot(str)
+    def _on_link_state(self, state: str) -> None:
+        self._reconnecting = state == "reconnecting"
+        self.refresh()
+
+    @Slot()
+    def _on_lost(self) -> None:
+        self._lost = True
+        self._reconnecting = False
         self.refresh()
 
     @Slot(str)
     def _on_zeroed(self, encoder: str) -> None:
-        self._zeroed.add(encoder)
+        self._zeroed.setdefault(encoder, set()).add(self._tab_id)
         self.refresh()
 
     @Slot(float)
+    def _on_intensity(self, voltage: float) -> None:
+        saturated = voltage == voltage and is_adc_saturated(voltage)  # NaN: not saturated
+        if saturated != self._saturated:
+            self._saturated = saturated
+            self.refresh()
+
+    @Slot(bool, str, bool, str)
+    def _on_diagnostics(self, a_ok: bool, _a: str, b_ok: bool, _b: str) -> None:
+        fault = not (a_ok and b_ok)
+        if fault != self._encoder_fault:
+            self._encoder_fault = fault
+            self.refresh()
+
+    @Slot(float)
     def _on_dark_offset_changed(self, offset_v: float) -> None:
-        self._dark_tared = offset_v != 0.0
+        if offset_v != 0.0:
+            self._dark_tabs.add(self._tab_id)
+        else:  # the offset was reset: no experiment is tared any more
+            self._dark_tabs.clear()
         self.refresh()
 
     @Slot(str)
     def _on_saved(self, _path: str) -> None:
-        self._saved_points[self._tab_id] = self._points
+        points = next((e.points for e in self._experiments if e.tab_id == self._tab_id), 0)
+        self._saved_points[self._tab_id] = points
         self.refresh()
