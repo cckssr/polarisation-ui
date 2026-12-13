@@ -128,6 +128,11 @@ class AutoPowerCalibrationWindow(QDialog):
         self._nd_lin_worker: NDLinearityScanWorker | None = None
         self._nd_range_active: bool = False
         self._nd_lin_active: bool = False
+        # While a worker drives the Arduino (sweep, gain verification) the DataController must
+        # not poll the same serial port; afterwards its gain is written back to the PD-TIA.
+        self._polling_paused = False
+        self._resume_reading = False
+        self._gain_to_restore = 0
         # Linearity scans accumulate across runs so that repeated runs (e.g.
         # before/after remounting the filter) can be compared in one report.
         self._nd_lin_scans: list[NDLinearityScan] = []
@@ -864,8 +869,7 @@ class AutoPowerCalibrationWindow(QDialog):
             power_from_nd_curve=from_curve,
         )
 
-        if self._data_controller is not None:
-            self._data_controller.stop_continuous_reading()
+        self._pause_polling()
 
         device_manager = (
             self._device_manager if self._standalone else self._data_controller.device_manager
@@ -912,7 +916,7 @@ class AutoPowerCalibrationWindow(QDialog):
     def _on_gain_started(self, gain: int) -> None:
         self._set_phase(self._m("gain_started", gain=gain))
 
-    @Slot(int, float, float, float, float)
+    @Slot(int, float, float, float)
     def _on_point_recorded(
         self,
         gain: int,
@@ -932,16 +936,14 @@ class AutoPowerCalibrationWindow(QDialog):
         self._set_running(False)
         self._set_phase(self._m("calibration_done"))
         self.ui.buttonSave.setEnabled(True)
-        if self._data_controller is not None:
-            self._data_controller.start_continuous_reading()
+        self._resume_polling()
         self._append_log(self._m("calibration_done_log"))
 
     @Slot(str)
     def _on_sweep_failed(self, message: str) -> None:
         self._set_running(False)
         self._set_phase(self._m("error_prefix", message=message))
-        if self._data_controller is not None:
-            self._data_controller.start_continuous_reading()
+        self._resume_polling()
         self._error("title_sweep_failed", message)
 
     # ── ND range scan ─────────────────────────────────────────────────────────
@@ -1394,6 +1396,7 @@ class AutoPowerCalibrationWindow(QDialog):
         self.ui.progressBar.setMaximum(len(levels))
         self.ui.progressBar.setValue(0)
         self._set_verify_running(True)
+        self._pause_polling()
         self._verify_worker.start()
 
     @Slot()
@@ -1416,6 +1419,7 @@ class AutoPowerCalibrationWindow(QDialog):
 
     @Slot(object)
     def _on_verify_finished(self, result: GainCrossCheckResult) -> None:
+        self._resume_polling()
         self._verify_result = result
         self._set_verify_running(False)
         verdict = self._m("verdict_ok" if result.passed else "verdict_failed")
@@ -1437,6 +1441,7 @@ class AutoPowerCalibrationWindow(QDialog):
 
     @Slot(str)
     def _on_verify_failed(self, message: str) -> None:
+        self._resume_polling()
         self._set_verify_running(False)
         self._set_phase(self._m("error_prefix", message=message))
         if not self._is_abort_message(message):
@@ -1550,6 +1555,39 @@ class AutoPowerCalibrationWindow(QDialog):
         except Exception as exc:
             Debug.warning(f"AutoPowerCalibrationWindow: could not save settings: {exc}")
 
+    # ── Arduino ownership ─────────────────────────────────────────────────────
+
+    def _pause_polling(self) -> None:
+        """Stop the DataController's polling before a worker drives the Arduino.
+
+        The serial client has no lock: a worker thread and the 10 Hz poll on the main thread
+        would interleave their commands and swap the replies.
+        """
+        dc = self._data_controller
+        if dc is None or self._polling_paused:
+            return
+        self._polling_paused = True
+        self._resume_reading = dc.is_reading()
+        self._gain_to_restore = dc.pdtia_gain
+        dc.stop_continuous_reading()
+
+    def _resume_polling(self) -> None:
+        """Hand the Arduino back: restore the app's gain on the PD-TIA, then resume polling.
+
+        The workers switch the gain directly on the device, behind the DataController's back;
+        writing its gain back keeps the displayed gain, the power conversion and the dark
+        offset in step with the hardware.
+        """
+        dc = self._data_controller
+        if dc is None or not self._polling_paused:
+            return
+        self._polling_paused = False
+        if 1 <= self._gain_to_restore <= 4 and dc.device_manager.is_encoder_connected():
+            if not dc.set_pdtia_gain(self._gain_to_restore):
+                Debug.warning(f"Could not restore PD-TIA gain {self._gain_to_restore}")
+        if self._resume_reading:
+            dc.start_continuous_reading()
+
     # ── Qt lifecycle ──────────────────────────────────────────────────────────
 
     def closeEvent(self, event) -> None:
@@ -1560,8 +1598,6 @@ class AutoPowerCalibrationWindow(QDialog):
         if self._worker is not None and self._worker.isRunning():
             self._worker.abort()
             self._worker.wait(5000)
-            if self._data_controller is not None:
-                self._data_controller.start_continuous_reading()
         if self._nd_scan_worker is not None and self._nd_scan_worker.isRunning():
             self._nd_scan_worker.abort()
             self._nd_scan_worker.wait(5000)
@@ -1574,6 +1610,7 @@ class AutoPowerCalibrationWindow(QDialog):
         if self._verify_worker is not None and self._verify_worker.isRunning():
             self._verify_worker.abort()
             self._verify_worker.wait(5000)
+        self._resume_polling()
         if self._home_thread is not None and self._home_thread.isRunning():
             self._home_thread.wait(3000)
         if self._nd_home_thread is not None and self._nd_home_thread.isRunning():

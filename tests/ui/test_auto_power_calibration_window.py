@@ -498,3 +498,111 @@ class TestGainVerifyFromCurve:
     def test_return_pass_checkbox_reaches_the_params(self, window):
         window.ui.checkReturnPass.setChecked(True)
         assert window.ui.checkReturnPass.isChecked()
+
+
+class _FakeDeviceManager:
+    def __init__(self, connected: bool = True) -> None:
+        self.connected = connected
+
+    def is_encoder_connected(self) -> bool:
+        return self.connected
+
+
+class _FakeDataController:
+    """Records how the window hands the Arduino over to a worker and back."""
+
+    def __init__(self, gain: int = 3, reading: bool = True, connected: bool = True) -> None:
+        self.pdtia_gain = gain
+        self.reading = reading
+        self.device_manager = _FakeDeviceManager(connected)
+        self.calls: list[str] = []
+
+    def is_reading(self) -> bool:
+        return self.reading
+
+    def stop_continuous_reading(self) -> None:
+        self.calls.append("stop")
+        self.reading = False
+
+    def start_continuous_reading(self) -> bool:
+        self.calls.append("start")
+        self.reading = True
+        return True
+
+    def set_pdtia_gain(self, stage: int) -> bool:
+        self.calls.append(f"gain {stage}")
+        return True
+
+
+class TestArduinoHandover:
+    """A worker owns the Arduino alone; afterwards the app's gain is back on the PD-TIA."""
+
+    @pytest.fixture
+    def make_window(self, qapp):
+        from polarisation_ui.ui.windows.auto_power_calibration_window import (
+            AutoPowerCalibrationWindow,
+        )
+
+        windows = []
+
+        def make(dc: _FakeDataController):
+            w = AutoPowerCalibrationWindow(data_controller=dc)
+            windows.append(w)
+            return w
+
+        yield make
+        for w in windows:
+            w.close()
+
+    def test_a_failed_verification_restores_the_gain_and_resumes_polling(
+        self, make_window, monkeypatch
+    ):
+        from PySide6.QtWidgets import QMessageBox
+
+        monkeypatch.setattr(QMessageBox, "critical", lambda *a, **k: None)
+        dc = _FakeDataController(gain=3)
+        w = make_window(dc)
+        w._pause_polling()
+        assert dc.calls == ["stop"]
+        dc.pdtia_gain = 1  # the worker switched gains behind the controller's back
+        w._on_verify_failed("boom")
+        assert dc.calls == ["stop", "gain 3", "start"]
+
+    def test_a_finished_sweep_restores_the_gain_and_resumes_polling(self, make_window):
+        from polarisation_ui.core.power_calibration import PowerCalibrationProfile
+
+        dc = _FakeDataController(gain=2)
+        w = make_window(dc)
+        w._pause_polling()
+        w._on_sweep_finished(PowerCalibrationProfile(name="t"))
+        assert dc.calls == ["stop", "gain 2", "start"]
+
+    def test_pausing_twice_keeps_the_first_snapshot(self, make_window):
+        dc = _FakeDataController(gain=4)
+        w = make_window(dc)
+        w._pause_polling()
+        dc.pdtia_gain = 1
+        w._pause_polling()
+        w._resume_polling()
+        w._resume_polling()
+        assert dc.calls == ["stop", "gain 4", "start"]
+
+    def test_polling_that_was_off_stays_off(self, make_window):
+        dc = _FakeDataController(gain=2, reading=False)
+        w = make_window(dc)
+        w._pause_polling()
+        w._resume_polling()
+        assert "start" not in dc.calls
+
+    def test_no_gain_is_written_while_disconnected_or_unset(self, make_window):
+        dc = _FakeDataController(gain=2, connected=False)
+        w = make_window(dc)
+        w._pause_polling()
+        w._resume_polling()
+        assert not any(c.startswith("gain") for c in dc.calls)
+
+        dc2 = _FakeDataController(gain=0)
+        w2 = make_window(dc2)
+        w2._pause_polling()
+        w2._resume_polling()
+        assert not any(c.startswith("gain") for c in dc2.calls)
