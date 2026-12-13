@@ -547,8 +547,8 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, self._m("save.dialog_title"), str(default), self._m("save.csv_filter")
         )
-        if path:
-            self.ctx.measurement.save_export(Path(path), export)
+        if path and not self.ctx.measurement.save_export(Path(path), export):
+            show_error(self, self._m("save.failed_title"), self._m("save.failed_text", path=path))
 
     # ==================== Measurement / tabs ====================
 

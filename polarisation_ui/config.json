@@ -1299,7 +1299,10 @@
       "no_points": "Keine Messpunkte gespeichert.",
       "dialog_title": "Messdaten speichern",
       "csv_filter": "CSV-Dateien (*.csv);;Alle Dateien (*)",
-      "saved": "{count} Datenpunkte gespeichert: {path}"
+      "saved": "{count} Datenpunkte gespeichert: {path}",
+      "failed": "Speichern nach {path} fehlgeschlagen: {error}",
+      "failed_title": "Speichern fehlgeschlagen",
+      "failed_text": "Die Datei {path} konnte nicht geschrieben werden.\nBitte einen anderen Ordner wählen – die Messpunkte bleiben erhalten."
     },
     "profile": {
       "switch_busy": "Das Profil kann nicht gewechselt werden, solange eine Messung, eine Kalibrierung oder ein Nullpunkt-Suchlauf läuft.",
