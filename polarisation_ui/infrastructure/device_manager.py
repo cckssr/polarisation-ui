@@ -430,17 +430,20 @@ class GoniometerDeviceManager:
             Debug.error(f"Error setting stream sources: {e}")
             return False
 
-    def get_pdtia_gain(self) -> int:
-        """Query current PDTIA gain stage (firmware-native 0-based); 0 if unavailable."""
+    def get_pdtia_gain(self) -> int | None:
+        """Query current PDTIA gain stage (firmware-native 0-based); None if unavailable.
+
+        None keeps a failed query apart from stage 0, which is a valid gain.
+        """
         device = self.get_encoder_device()
         if device is None:
-            return 0
+            return None
         try:
             result = device.adc.get_pdtia_gain()
-            return result.get("stage", 0) if result is not None else 0
         except Exception as e:
             Debug.error(f"Error querying PDTIA gain: {e}")
-            return 0
+            return None
+        return None if result is None else result["stage"]
 
     def zero_both_encoders(self) -> bool:
         """Thin alias: zero both encoder stages."""

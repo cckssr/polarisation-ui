@@ -68,6 +68,16 @@ def test_the_arduino_connect_applies_a_gain_so_one_is_always_active(online) -> N
     assert 1 <= online.data.pdtia_gain <= 4
 
 
+@pytest.mark.parametrize(("firmware_stage", "expected_gain"), [(None, 1), (0, 1), (2, 3)])
+def test_the_connect_keeps_the_firmware_gain_and_falls_back_to_gain_1(
+    online, firmware_stage: int | None, expected_gain: int
+) -> None:
+    ctx = online
+    ctx.data.device_manager.get_pdtia_gain = MagicMock(return_value=firmware_stage)
+    ctx.detector.on_link_ready()
+    assert ctx.data.pdtia_gain == expected_gain
+
+
 def test_a_pending_session_gain_wins_over_the_firmware_gain_on_connect(ctx, port, qtbot) -> None:
     ctx.detector.set_pending_gain(3)
     with qtbot.waitSignal(ctx.data.frame_ready, timeout=5000):

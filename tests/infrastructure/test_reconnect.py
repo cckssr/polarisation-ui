@@ -39,7 +39,8 @@ class TestDesiredState:
         assert s.adc_gain == 1
         assert s.adc_vref == "EXT"
         assert s.adc_temp is False
-        assert s.pdtia_gain == 0
+        assert s.pdtia_gain is None
+        assert s.as_config_snapshot()["pdtia_gain"] == ""
 
     def test_as_config_snapshot(self):
         s = DesiredState(adc_gain=8, pdtia_gain=2)
@@ -72,7 +73,7 @@ class TestDesiredState:
         )
         dev.adc.set_pdtia_gain.assert_called_once_with(1)
 
-    def test_reapply_skips_pdtia_when_zero(self):
+    def test_reapply_skips_pdtia_when_never_set(self):
         from polarisation_ui.infrastructure.devices.dual_encoder import (
             DualEncoderArduino,
         )
@@ -81,9 +82,36 @@ class TestDesiredState:
         dev.adc = MagicMock()
         dev.adc.configure.return_value = True
 
-        state = DesiredState(pdtia_gain=0)
-        DualEncoderArduino.reapply_desired_state(dev, state)
+        DualEncoderArduino.reapply_desired_state(dev, DesiredState())
         dev.adc.set_pdtia_gain.assert_not_called()
+
+    def test_reapply_restores_stage_zero(self):
+        from polarisation_ui.infrastructure.devices.dual_encoder import (
+            DualEncoderArduino,
+        )
+
+        dev = MagicMock(spec=DualEncoderArduino)
+        dev.adc = MagicMock()
+        dev.adc.configure.return_value = True
+        dev.adc.set_pdtia_gain.return_value = True
+
+        DualEncoderArduino.reapply_desired_state(dev, DesiredState(pdtia_gain=0))
+        dev.adc.set_pdtia_gain.assert_called_once_with(0)
+
+    def test_a_failed_gain_query_is_not_mistaken_for_stage_zero(self):
+        from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
+
+        dm = GoniometerDeviceManager.__new__(GoniometerDeviceManager)
+        device = MagicMock()
+        dm.get_encoder_device = MagicMock(return_value=device)
+
+        device.adc.get_pdtia_gain.return_value = None
+        assert dm.get_pdtia_gain() is None
+        device.adc.get_pdtia_gain.side_effect = OSError("port gone")
+        assert dm.get_pdtia_gain() is None
+        device.adc.get_pdtia_gain.side_effect = None
+        device.adc.get_pdtia_gain.return_value = {"stage": 0, "pattern": "0b0001"}
+        assert dm.get_pdtia_gain() == 0
 
     def test_reapply_applies_stream_sources_when_set(self):
         from polarisation_ui.infrastructure.devices.dual_encoder import (

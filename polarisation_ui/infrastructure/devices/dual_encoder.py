@@ -108,7 +108,9 @@ class DesiredState:
     adc_fir: str = "OFF"
     adc_vref: str = "EXT"
     adc_temp: bool = False
-    pdtia_gain: int = 0
+    # Firmware-native PD-TIA stage (0-based); None until the host has set one, so
+    # stage 0 is reapplied like any other stage instead of being taken for "unset".
+    pdtia_gain: int | None = None
     # Union of all currently-visible tabs' required_sources (see PlotTabBase).
     # Configures which sources the firmware would include in DATA:FRAME lines
     # if streaming is later armed via INIT:CONT; never arms streaming itself.
@@ -124,7 +126,7 @@ class DesiredState:
             "adc_fir": self.adc_fir,
             "adc_vref": self.adc_vref,
             "adc_temp": self.adc_temp,
-            "pdtia_gain": self.pdtia_gain,
+            "pdtia_gain": "" if self.pdtia_gain is None else self.pdtia_gain,
             "stream_sources": ",".join(sorted(self.stream_sources)),
         }
 
@@ -614,7 +616,7 @@ class DualEncoderArduino:
             vref=state.adc_vref,
             temp=state.adc_temp,
         )
-        if state.pdtia_gain != 0:
+        if state.pdtia_gain is not None:
             ok = self.adc.set_pdtia_gain(state.pdtia_gain) and ok
         if state.stream_sources:
             ok = self.set_stream_sources(set(state.stream_sources)) and ok

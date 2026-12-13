@@ -203,7 +203,8 @@ class DetectorController(QObject):
         if 1 <= pending <= 4:
             stage = pending
         else:
-            stage = self._data.device_manager.get_pdtia_gain() + 1  # firmware reports 0-based
+            firmware_stage = self._data.device_manager.get_pdtia_gain()  # 0-based or None
+            stage = 1 if firmware_stage is None else firmware_stage + 1
             if not (1 <= stage <= 4):
                 stage = 1  # always ensure a gain is active
         self.apply_gain(stage)
