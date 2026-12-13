@@ -1290,11 +1290,13 @@
       "dark_offset_reset": "Dunkelstrom-Offsets aller Gainstufen zurückgesetzt",
       "dark_offset_set": "Dunkelstrom-Offsets gesetzt – {offsets}",
       "dark_offset_stage": "Gain {stage}: {offset_mV:.3f} mV",
+      "dark_tare_while_measuring": "Der Dunkelstrom kann nicht während einer Messung gemessen werden – bitte zuerst „Stop“ klicken.",
       "dark_tare_failed": "Dunkelstrommessung abgebrochen (Gainstufe ließ sich nicht schalten oder die Verbindung wurde getrennt). Bitte erneut messen."
     },
     "measurement": {
       "started": "Messung gestartet",
       "start_failed": "Messung konnte nicht gestartet werden",
+      "start_during_dark_tare": "Die Messung kann erst nach der Dunkelstrommessung gestartet werden.",
       "stopped": "Messung gestoppt",
       "reset": "Messung zurückgesetzt"
     },

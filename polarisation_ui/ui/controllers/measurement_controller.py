@@ -146,7 +146,10 @@ class MeasurementController(QObject):
     # ---- start / stop / reset ------------------------------------------------------------
     @Slot()
     def start(self) -> bool:
-        """Start a measurement session."""
+        """Start a measurement session (not while a dark-current tare covers the detector)."""
+        if self._data.dark_tare_running:
+            self._status.warning(self._m("start_during_dark_tare"))
+            return False
         if self._data.start_measurement():
             self._status.success(self._m("started"))
             Debug.info("Measurement session started")

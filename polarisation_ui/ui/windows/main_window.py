@@ -281,7 +281,7 @@ class MainWindow(QMainWindow):
         det.active_detector_changed.connect(self._set_active_detector)
         det.profile_changed.connect(self._on_profile_changed)
         det.pdtia_id_changed.connect(panel.select_pdtia_id)
-        det.dark_tare_busy.connect(panel.set_dark_busy)
+        det.dark_tare_locked.connect(panel.set_dark_busy)
         det.dark_offset_changed.connect(panel.set_dark_offset)
         readout.gain_selected.connect(det.select_gain)
         readout.gain_auto_toggled.connect(det.set_gain_auto)

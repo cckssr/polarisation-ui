@@ -40,6 +40,8 @@ class DetectorController(QObject):
     profile_changed = Signal(str)  # stem of the selected calibration profile, "" for none
     pdtia_id_changed = Signal(str)  # PD-TIA device id restored from a session
     dark_tare_busy = Signal(bool)
+    # the dark-tare controls are locked: a tare runs, or a measurement records (no tare in it)
+    dark_tare_locked = Signal(bool)
     dark_offset_changed = Signal(float)  # dark offset of the active gain in V (0.0 = none)
     dark_tared_changed = Signal(bool)  # True once every gain stage has a dark offset
     persist_requested = Signal()
@@ -86,6 +88,9 @@ class DetectorController(QObject):
         data.dark_tare_progress.connect(self._on_dark_tare_progress)
         data.dark_tare_done.connect(self._on_dark_tare_done)
         data.dark_tare_failed.connect(self._on_dark_tare_failed)
+        data.measurement_started.connect(self._sync_dark_lock)
+        data.measurement_stopped.connect(self._sync_dark_lock)
+        self.dark_tare_busy.connect(self._sync_dark_lock)
         self.gain_changed.connect(self._emit_dark_offset)  # each stage has its own offset
         data.power_updated.connect(self.on_power)
         connection.ready.connect(self.on_link_ready)
@@ -292,6 +297,11 @@ class DetectorController(QObject):
         """Tare every gain stage in one run (detector covered); AUTO gain waits meanwhile."""
         if self._data.dark_tare_running:
             return
+        if self._data.is_measuring():
+            # The run covers the detector and walks every gain stage: the session would
+            # record those frames as measurement data.
+            self._status.warning(self._m("dark_tare_while_measuring"))
+            return
         self._auto_suspended_before_tare = self.gain_auto_suspended
         self.gain_auto_suspended = True
         self._tare_busy = True
@@ -304,6 +314,10 @@ class DetectorController(QObject):
     def reset_dark_offset(self) -> None:
         """Clear the dark-current offsets of every gain stage."""
         self._data.reset_dark_offset()
+
+    @Slot()
+    def _sync_dark_lock(self) -> None:
+        self.dark_tare_locked.emit(self._tare_busy or self._data.is_measuring())
 
     def _end_dark_tare(self) -> None:
         self._tare_busy = False

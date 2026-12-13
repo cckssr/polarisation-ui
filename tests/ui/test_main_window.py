@@ -467,6 +467,15 @@ def test_a_manual_gain_click_turns_auto_off(connected) -> None:
     assert not connected.ctx.detector.gain_auto_enabled
 
 
+def test_the_dark_tare_buttons_are_locked_during_a_measurement(connected) -> None:
+    panel = connected.ui.detectorPanel.ui
+    assert panel.buttonDarkTare.isEnabled()
+    assert connected.ctx.measurement.start()
+    assert not panel.buttonDarkTare.isEnabled() and not panel.buttonDarkReset.isEnabled()
+    connected.ctx.measurement.stop()
+    assert panel.buttonDarkTare.isEnabled() and panel.buttonDarkReset.isEnabled()
+
+
 def test_the_dark_tare_asks_first_and_shows_the_measured_offset(
     qtbot, connected, monkeypatch
 ) -> None:

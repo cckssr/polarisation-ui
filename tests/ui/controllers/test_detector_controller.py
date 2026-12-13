@@ -332,6 +332,29 @@ def test_a_failed_dark_tare_ends_busy_and_reports_an_error(online, record) -> No
     assert not ctx.detector.gain_auto_suspended
 
 
+def test_no_dark_tare_during_a_measurement(online, record) -> None:
+    ctx = online
+    busy = record(ctx.detector.dark_tare_busy)
+    status = record(ctx.status.message)
+    assert ctx.measurement.start()
+    ctx.detector.start_dark_tare()
+    assert not ctx.data.dark_tare_running
+    assert busy.calls == []
+    assert status.last()[0] == "warning"
+    ctx.measurement.stop()
+
+
+def test_no_measurement_during_a_dark_tare(online, record) -> None:
+    ctx = online
+    status = record(ctx.status.message)
+    ctx.detector.start_dark_tare()
+    assert ctx.data.dark_tare_running
+    assert not ctx.measurement.start()
+    assert not ctx.data.is_measuring()
+    assert status.last()[0] == "warning"
+    ctx.data.stop_continuous_reading()  # ends the tare
+
+
 def test_resetting_the_dark_offset_reports_zero(online, record) -> None:
     ctx = online
     offset = record(ctx.detector.dark_offset_changed)
