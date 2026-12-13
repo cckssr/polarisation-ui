@@ -46,10 +46,12 @@ from polarisation_ui.core.ellipsometry import (
     psi_delta_three_phase,
     rho_from_psi_delta,
 )
+from polarisation_ui.core.exceptions import KDC101Error
 from polarisation_ui.core.formatting import export_angle, export_intensity, fmt_angle, fmt_intensity
 from polarisation_ui.core.models import EllipsometryPoint, EllipsometrySeriesPoint, Frame, TabExport
 from polarisation_ui.core.utils import windowed_average_intensity
 from polarisation_ui.infrastructure.config import AppConfig
+from polarisation_ui.infrastructure.logging import Debug
 from polarisation_ui.infrastructure.qt_threads import KDCSweepWorker
 from polarisation_ui.pyqt.ui_ellipsometry_tab import Ui_EllipsometryTab
 from polarisation_ui.ui.i18n import apply_strings
@@ -405,12 +407,14 @@ class EllipsometryTab(PlotTabBase):
         now = time.monotonic()
         if now - self._kdc_last_poll_ts >= _KDC_POLL_INTERVAL_S:
             try:
-                self._kdc_pos_cache = self._kdc.get_position_deg()
-                self._kdc_last_poll_ts = now
-            except Exception as exc:  # noqa: BLE001
-                from polarisation_ui.infrastructure.logging import Debug
-
+                # Non-blocking: None while a sweep holds the stage (keep the cached value).
+                pos = self._kdc.get_position_deg_nowait()
+            except KDC101Error as exc:
                 Debug.warning(f"EllipsometryTab: KDC position read failed: {exc}")
+            else:
+                if pos is not None:
+                    self._kdc_pos_cache = pos
+                    self._kdc_last_poll_ts = now
         if self._kdc_pos_cache is not None:
             self._ui.valueKdcPosition.setText(self._fmt("angle", fmt_angle(self._kdc_pos_cache)))
         else:

@@ -490,3 +490,19 @@ def test_fit_model_three_phase_recovers_thickness(tab):
 def test_fit_model_noop_without_series(tab):
     tab._fit_model()  # must not raise
     assert tab._model_fit is None
+
+
+def test_the_kdc_position_never_blocks_on_a_busy_stage(tab):
+    from unittest.mock import MagicMock
+
+    kdc = MagicMock()
+    kdc.is_connected.return_value = True
+    kdc.zero_offset_deg = 0.0
+    kdc.get_position_deg.side_effect = AssertionError("blocking read on the GUI thread")
+    kdc.get_position_deg_nowait.side_effect = [None, 33.0]
+    tab.inject_modules({"kdc101": kdc})
+    tab._kdc_last_poll_ts = 0.0
+    tab._update_kdc_position_label()
+    assert tab._ui.valueKdcPosition.text() == "—"
+    tab._update_kdc_position_label()
+    assert "33" in tab._ui.valueKdcPosition.text()

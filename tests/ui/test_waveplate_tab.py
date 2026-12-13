@@ -108,3 +108,24 @@ def test_sweep_point_without_frame_leaves_gain_and_power_unset(tab):
     assert len(points) == 1
     assert points[0].pdtia_gain == 0
     assert points[0].power_W is None
+
+
+def _busy_stage(nowait_positions: list):
+    """A connected stage whose blocking read must never be used from the GUI thread."""
+    from unittest.mock import MagicMock
+
+    kdc = MagicMock()
+    kdc.is_connected.return_value = True
+    kdc.zero_offset_deg = 0.0
+    kdc.get_position_deg.side_effect = AssertionError("blocking read on the GUI thread")
+    kdc.get_position_deg_nowait.side_effect = nowait_positions
+    return kdc
+
+
+def test_the_live_position_never_blocks_on_a_busy_stage(tab):
+    kdc = _busy_stage([None, 12.5])
+    tab.inject_modules({"kdc101": kdc})
+    tab._update_live_labels(_make_frame())  # a sweep holds the stage: no value yet
+    assert tab._ui.valueKdcPosition.text() == "—"
+    tab._update_live_labels(_make_frame())  # retried at the next frame, not after 0.5 s
+    assert "12" in tab._ui.valueKdcPosition.text()
