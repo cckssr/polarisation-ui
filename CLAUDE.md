@@ -54,7 +54,7 @@ The UI follows the cross-project skill **`pyside-designer-ui`** (`~/.claude/skil
 Pure Python — **no PySide6, no Qt, no hardware I/O, no serial imports**.
 
 - `models.py` — dataclasses: `AcquisitionSettings`, `DualEncoderReading`, `Frame`, `BrewsterPoint`, `MalusPoint`, `TabExport`.
-- `exceptions.py` — `GoniometerError`, `AngleLimitError`, `AngleMismatchError`, `InvalidEncoderReading`, `IncompatibleFirmwareError`, `KDC101Error`, `KDC101TimeoutError`, `PM400Error`.
+- `exceptions.py` — `GoniometerError`, `IncompatibleFirmwareError`, `ActuatorError` (`KDC101Error`, `KDC101TimeoutError`, `NDStageError`, `NDStageTimeoutError`), `JournalExportError`, `PM400Error`.
 - `utils.py` — `circular_mean_deg`, `linear_angle_grid`, `windowed_average_intensity`.
 - `auto_calibration_settings.py`, `power_calibration.py` — auto-calibration settings and power-calibration logic.
 - `guide.py` — student guide: step order per experiment (`ExperimentPlan`, `GuideState`, `current_step`), problems, checklist, experiment overview.
@@ -80,7 +80,7 @@ Device adapters, serial I/O, Qt threading helpers, config, logging. No business 
 - `qt_threads.py` — `QThread`-based workers (the only Qt usage in this layer).
 - `logging.py`, `config.py`, `save_service.py`, `utils.py`.
 - `session_journal.py` — append-only autosave (`~/.polarisation-ui/sessions/<ts>/journal.csv`).
-- `modules/` — `HostModule` protocol + `ModuleRegistry` singleton; `kdc101_adapter.py` (real adapter wrapping `KDC101Polariser`), `kdc101_stub.py` (always-connected stub for UI development without hardware), `pm400.py` stubs.
+- `modules/` — `HostModule` protocol + `ModuleRegistry` singleton; `kdc101_adapter.py` (adapter wrapping `KDC101Polariser`), `pm400_adapter.py`, `pm400.py` (PyMeasure PM400 instrument).
 
 ### `polarisation_ui/ui/`
 

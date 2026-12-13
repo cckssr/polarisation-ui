@@ -11,27 +11,6 @@ class GoniometerError(Exception):
     pass
 
 
-class AngleLimitError(GoniometerError):
-    """Raised when angle exceeds mechanical limits."""
-
-    pass
-
-
-class AngleMismatchError(GoniometerError):
-    """Raised when detector and probe angles don't follow the 2x relationship.
-
-    This indicates either a mechanical misalignment or encoder malfunction.
-    """
-
-    pass
-
-
-class InvalidEncoderReading(GoniometerError):
-    """Raised when encoder returns invalid or out-of-range values."""
-
-    pass
-
-
 class IncompatibleFirmwareError(GoniometerError):
     """Raised when firmware version is incompatible with the Python client (requires >= 2.0.0)."""
 
