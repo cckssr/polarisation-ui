@@ -161,7 +161,9 @@ def test_the_next_experiment_asks_only_for_its_own_zero_without_a_restart(
     assert guide.step.step_id == STEP_ZERO  # detector and dark tare carry over, the zero does not
     entries = {e.tab_id: e.status for e in guide.step.experiments}
     assert entries["malus"] == EXPERIMENT_SAVED
-    online.data.intensity_updated.emit(0.1)  # the simulated detector may sit in saturation
+    online.data.calibration_voltage_updated.emit(
+        0.1
+    )  # the simulated detector may sit in saturation
     assert guide.step.issues == ()
     _tabs(guide, "malus", malus=4)
     assert guide.step.step_id == STEP_DONE  # Malus keeps its state
@@ -203,11 +205,31 @@ def test_a_lost_link_and_a_reconnect_are_reported(online) -> None:
 def test_a_saturated_detector_is_reported_once_per_change(online, record) -> None:
     guide = online.guide
     _ready(online)
-    online.data.intensity_updated.emit(0.1)
+    online.data.calibration_voltage_updated.emit(0.1)
     steps = record(guide.step_changed)
-    online.data.intensity_updated.emit(9.9)
-    online.data.intensity_updated.emit(9.9)
+    online.data.calibration_voltage_updated.emit(9.9)
+    online.data.calibration_voltage_updated.emit(9.9)
     assert ISSUE_SATURATED in guide.step.issues
     assert len(steps.calls) == 1
-    online.data.intensity_updated.emit(0.1)
+    online.data.calibration_voltage_updated.emit(0.1)
+    assert ISSUE_SATURATED not in guide.step.issues
+
+
+def test_a_dim_beam_is_not_reported_as_saturated(online) -> None:
+    guide = online.guide
+    _ready(online)
+    online.data.calibration_voltage_updated.emit(0.002)
+    online.data.intensity_updated.emit(0.0)
+    assert ISSUE_SATURATED not in guide.step.issues
+
+
+def test_saturation_is_ignored_while_the_pm400_measures(online) -> None:
+    guide = online.guide
+    _ready(online)
+    online.data.calibration_voltage_updated.emit(9.9)
+    assert ISSUE_SATURATED in guide.step.issues
+    online.pm400.refresh_resources()
+    assert online.pm400.connect_resource("USB0::0x1313::0x8078::MOCK00001::INSTR")
+    assert ISSUE_SATURATED not in guide.step.issues
+    online.data.calibration_voltage_updated.emit(9.9)
     assert ISSUE_SATURATED not in guide.step.issues

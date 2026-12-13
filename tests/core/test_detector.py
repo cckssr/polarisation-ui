@@ -62,3 +62,16 @@ def test_pdtia_power_is_clipped_at_zero():
     frame = _frame(detector=DETECTOR_PDTIA, conv_factor_W_per_V=2.0e-6, power_offset_V=0.01)
     power_W, _ = point_power(frame, 0.0)
     assert power_W == 0.0
+
+
+@pytest.mark.parametrize("voltage", [0.0, 0.004, 0.019, 1.0, 2.0, float("nan")])
+def test_a_dim_or_normal_raw_voltage_is_not_saturated(voltage: float) -> None:
+    from polarisation_ui.core.detector import is_adc_saturated
+
+    assert not is_adc_saturated(voltage)
+
+
+def test_a_raw_voltage_at_the_upper_rail_is_saturated() -> None:
+    from polarisation_ui.core.detector import ADC_SAT_HIGH_V, is_adc_saturated
+
+    assert is_adc_saturated(ADC_SAT_HIGH_V + 0.01)

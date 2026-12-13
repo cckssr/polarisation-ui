@@ -69,7 +69,9 @@ def _framed(win: MainWindow) -> set[str]:
 def _connect(qtbot, win: MainWindow) -> None:
     with qtbot.waitSignal(win.ctx.data.frame_ready, timeout=5000):
         win.ui.arduinoPanel.ui.buttonConnect.click()
-    win.ctx.data.intensity_updated.emit(0.1)  # the simulated detector may sit in saturation
+    win.ctx.data.calibration_voltage_updated.emit(
+        0.1
+    )  # the simulated detector may sit in saturation
 
 
 def test_the_expert_window_starts_without_the_guide(window: MainWindow) -> None:
@@ -162,13 +164,13 @@ def test_an_optional_step_offers_skip(qtbot, student: MainWindow) -> None:
 
 def test_a_problem_is_shown_and_its_controls_are_framed(qtbot, student: MainWindow) -> None:
     _connect(qtbot, student)
-    student.ctx.data.intensity_updated.emit(9.9)
+    student.ctx.data.calibration_voltage_updated.emit(9.9)
     ui = student.ui.guidePanel.ui
     assert not ui.valueIssues.isHidden()
     step = student.guide.controller.step
     assert html.escape(student.guide.issue_text("saturated", step)) in ui.valueIssues.text()
     assert {"buttonGain1", "buttonGainAuto"} <= _framed(student)
-    student.ctx.data.intensity_updated.emit(0.1)
+    student.ctx.data.calibration_voltage_updated.emit(0.1)
     assert ui.valueIssues.isHidden()
 
 

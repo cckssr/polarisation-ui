@@ -80,11 +80,11 @@ class GuideController(QObject):
         connection.link_state_changed.connect(self._on_link_state)
         connection.lost.connect(self._on_lost)
         connection.zeroed.connect(self._on_zeroed)
-        data.intensity_updated.connect(self._on_intensity)
+        data.calibration_voltage_updated.connect(self._on_raw_voltage)  # raw, not tared
         data.diagnostics_updated.connect(self._on_diagnostics)
         detector.pdtia_id_changed.connect(self.refresh)
         detector.profile_changed.connect(self.refresh)
-        detector.active_detector_changed.connect(self.refresh)
+        detector.active_detector_changed.connect(self._on_active_detector)
         detector.dark_tared_changed.connect(self._on_dark_tared_changed)
         measurement.group_changed.connect(self.refresh)
         measurement.started.connect(self.refresh)
@@ -207,11 +207,17 @@ class GuideController(QObject):
         self.refresh()
 
     @Slot(float)
-    def _on_intensity(self, voltage: float) -> None:
-        saturated = voltage == voltage and is_adc_saturated(voltage)  # NaN: not saturated
+    def _on_raw_voltage(self, voltage: float) -> None:
+        # the PD-TIA is out of the beam while the PM400 measures: its voltage is not judged
+        saturated = is_adc_saturated(voltage) and not self._data.is_pm400_active
         if saturated != self._saturated:
             self._saturated = saturated
             self.refresh()
+
+    @Slot(str)
+    def _on_active_detector(self, _detector: str) -> None:
+        self._saturated = False  # the next raw voltage sets it again if needed
+        self.refresh()
 
     @Slot(bool, str, bool, str)
     def _on_diagnostics(self, a_ok: bool, _a: str, b_ok: bool, _b: str) -> None:

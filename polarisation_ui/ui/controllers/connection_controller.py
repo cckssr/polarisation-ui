@@ -71,7 +71,9 @@ class ConnectionController(QObject):
         self._sensor_a_ok = True
         self._sensor_b_ok = True
 
-        data.intensity_updated.connect(self._on_intensity)
+        # the raw ADC voltage: the tared one is clipped at 0 V and says nothing about the rail
+        data.calibration_voltage_updated.connect(self._on_raw_voltage)
+        data.active_detector_changed.connect(self._on_active_detector)
         data.poll_rate_updated.connect(self._on_poll_rate)
         data.diagnostics_updated.connect(self._on_diagnostics)
         data.error_occurred.connect(self._on_data_error)
@@ -190,11 +192,22 @@ class ConnectionController(QObject):
 
     # ---- data-controller link signals ----------------------------------------------------
     @Slot(float)
-    def _on_intensity(self, voltage: float) -> None:
-        """Flag ADC saturation on the detector row (only on a change, to avoid LED flicker)."""
+    def _on_raw_voltage(self, voltage: float) -> None:
+        """Flag ADC saturation on the detector row (only on a change, to avoid LED flicker).
+
+        While the PM400 is the active detector the PD-TIA is out of the beam: its voltage is
+        not judged.
+        """
         if voltage != voltage:  # NaN
             return
-        saturated = is_adc_saturated(voltage)
+        self._set_saturated(is_adc_saturated(voltage) and not self._data.is_pm400_active)
+
+    @Slot(str)
+    def _on_active_detector(self, _detector: str) -> None:
+        """A detector switch clears the flag; the next raw voltage sets it again if needed."""
+        self._set_saturated(False)
+
+    def _set_saturated(self, saturated: bool) -> None:
         if saturated != self._adc_saturated:
             self._adc_saturated = saturated
             if saturated:
