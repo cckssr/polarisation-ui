@@ -189,12 +189,19 @@ def test_clearing_the_profile_unloads_it(ctx, tmp_path) -> None:
     assert ctx.detector.profile_name == ""
 
 
-def test_a_broken_profile_file_leaves_no_profile_loaded(ctx, tmp_path) -> None:
+@pytest.mark.parametrize("content", ["{not json", '{"gains": {"x": {}}}', "[]"])
+def test_a_broken_profile_file_is_reported_and_leaves_no_profile_selected(
+    ctx, tmp_path, record, content
+) -> None:
     bad = tmp_path / "broken.json"
-    bad.write_text("{not json", encoding="utf-8")
+    bad.write_text(content, encoding="utf-8")
+    status = record(ctx.status.message)
+    changed = record(ctx.detector.profile_changed)
     ctx.detector.select_profile(bad)
     assert ctx.detector.calibration_profile is None
-    assert ctx.detector.profile_name == "broken"
+    assert ctx.detector.profile_name == ""
+    assert changed.last() == ("",)
+    assert status.last()[0] == "error" and "broken" in status.last()[1]
 
 
 def test_profiles_can_be_selected_by_name(ctx, tmp_path) -> None:

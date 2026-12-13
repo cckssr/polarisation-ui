@@ -219,15 +219,21 @@ class DetectorController(QObject):
 
     @Slot(object)
     def select_profile(self, path: Path | None) -> None:
-        """Load the profile at ``path`` (None clears it) and hand it to the data controller."""
+        """Load the profile at ``path`` (None clears it) and hand it to the data controller.
+
+        A file that cannot be read or parsed is reported and leaves no profile selected, so
+        neither the selector nor the saved session claims a calibration that is not in use.
+        """
         self._calibration_profile = None
         self._profile_name = path.stem if path is not None else ""
         if path is not None:
             try:
                 self._calibration_profile = PowerCalibrationProfile.load(path)
                 Debug.info(f"Loaded calibration profile: {path}")
-            except Exception as exc:
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
                 Debug.error(f"Failed to load calibration profile {path}: {exc}")
+                self._status.error(self._m("profile_load_failed", name=path.stem, error=exc))
+                self._profile_name = ""
         self._data.update_calibration_profile(self._calibration_profile)
         self.update_calibration_status()
         self.profile_changed.emit(self._profile_name)

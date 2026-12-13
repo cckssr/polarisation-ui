@@ -1284,6 +1284,7 @@
       "gain_set": "PDTIA Gain auf Stufe {stage} gesetzt",
       "gain_auto_set": "PDTIA Gain automatisch auf Stufe {stage} gesetzt",
       "profile_auto_selected": "Kalibrierungsprofil automatisch ausgewählt: {name}",
+      "profile_load_failed": "Kalibrierungsprofil {name} konnte nicht geladen werden: {error}",
       "dark_tare_title": "Dunkelstrom messen",
       "dark_tare_text": "Bitte den Detektor vollständig und lichtdicht abdecken.\n\nDer Dunkelstrom wird nacheinander für alle vier Gainstufen gemessen: nach jedem Umschalten kurz warten, dann {count} Messungen mitteln (insgesamt etwa {seconds:.0f} s). Danach wird bei jeder Gainstufe automatisch ihr eigener Offset abgezogen – auch nach einem Gainwechsel ist keine neue Messung nötig.\n\nFortfahren?",
       "dark_tare_progress": "Dunkelstrom messen (alle Gainstufen)… {current}/{total}",
