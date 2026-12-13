@@ -209,7 +209,7 @@ class TabHost(QObject):
         """
         points: dict[str, list[dict]] = {k: list(v) for k, v in self._pending_points.items()}
         for tab in self._tabs:
-            if hasattr(tab, "get_saved_points"):
+            if tab.persist_points and hasattr(tab, "get_saved_points"):
                 pts = tab.get_saved_points()
                 if pts:
                     points[tab.tab_id] = [asdict(p) for p in pts]

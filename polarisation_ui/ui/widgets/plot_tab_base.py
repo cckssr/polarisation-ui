@@ -64,6 +64,9 @@ class PlotTabBase(QWidget):
     tab_title: str = ""
     required_sources: set[str] = set()
     required_modules: set[str] = set()
+    # False: the saved points are not kept in the session state (a long recording whose raw
+    # frames are in the session journal anyway).
+    persist_points: bool = True
 
     # --- outbound signals ----------------------------------------------------
     status_message = Signal(str, str)  # (level, message) — "info"/"warning"/"error"

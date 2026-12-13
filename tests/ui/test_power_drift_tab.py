@@ -195,3 +195,88 @@ def test_clear_data_without_active_measurement_leaves_t0_none(tab):
     # Frames should still be ignored since no measurement was started.
     tab.on_frame(_make_frame(ts_ms=1000))
     assert len(tab._times_s) == 0
+
+
+# ---------------------------------------------------------------------------
+# Power, angle wrap, export
+# ---------------------------------------------------------------------------
+
+
+def _power_frame(ts_ms: int, power_W: float | None, intensity: float = 0.5) -> Frame:
+    return Frame(
+        ts_ms=ts_ms,
+        sample_angle=10.0,
+        detector_angle=20.0,
+        intensity=intensity,
+        pdtia_gain=2,
+        power_W=power_W,
+    )
+
+
+def test_the_stats_show_power_when_a_calibration_provides_it(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_power_frame(1000, 1.0e-6))
+    tab.on_frame(_power_frame(1100, 3.0e-6))
+    assert tab._ui.valueIntensityCurrent.text() == "3.0000 µW"
+    assert tab._ui.valueIntensityMean.text() == "2.0000 µW"
+
+
+def test_the_stats_skip_samples_without_a_value(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_make_frame(ts_ms=1000, intensity=0.2))
+    tab.on_frame(_make_frame(ts_ms=1100, intensity=float("nan")))
+    tab.on_frame(_make_frame(ts_ms=1200, intensity=0.4))
+    assert tab._ui.valueIntensityMean.text() == "0.30000 V"
+
+
+def test_an_encoder_crossing_zero_is_a_small_delta(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_make_frame(ts_ms=1000, sample_angle=359.8, detector_angle=0.1))
+    tab.on_frame(_make_frame(ts_ms=1100, sample_angle=0.1, detector_angle=359.9))
+    assert tab._ui.valueDeltaSample.text() == "+0.300°"
+    assert tab._ui.valueDeltaDetector.text() == "-0.200°"
+
+
+def test_the_recording_is_exported_with_power_and_gain(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_power_frame(1000, 1.5e-6))
+    tab.on_frame(_power_frame(1500, None))
+    tab.on_measurement_stopped()
+
+    export = tab.build_export()
+
+    assert export.filename_hint == "laserdrift"
+    assert export.columns[:3] == ["t_s", "intensity_V", "power_W"]
+    assert [row[0] for row in export.rows] == ["0.000", "0.500"]
+    assert export.rows[0][2] == "1.500000e-06"
+    assert export.rows[1][2] == ""
+    assert export.rows[0][3] == "2"
+    assert export.metadata["experiment"] == "power_drift"
+    assert export.metadata["duration_s"] == 0.5
+
+
+def test_points_changed_is_throttled_and_reports_the_final_count(tab):
+    counts: list[int] = []
+    tab.points_changed.connect(counts.append)
+    tab.on_measurement_started()
+    for i in range(25):
+        tab.on_frame(_make_frame(ts_ms=1000 + 100 * i))
+    tab.on_measurement_stopped()
+    assert counts == [1, 10, 20, 25]
+    tab.on_reset()
+    assert counts[-1] == 0
+
+
+def test_the_recording_is_not_kept_in_the_session_state():
+    assert PowerDriftTab.persist_points is False
+
+
+def test_the_window_saves_the_drift_tab_but_leaves_it_out_of_the_session(window):
+    tab = next(t for t in window.tabs.tabs if t.tab_id == "power_drift")
+    window.ui.tabWidget.setCurrentWidget(tab)
+    tab.on_measurement_started()
+    tab.on_frame(_make_frame(ts_ms=1000))
+    tab.on_measurement_stopped()
+    assert window.tabs.active_export_tab() is tab
+    assert window.tabs.active_tab_has_points()
+    assert "power_drift" not in window.tabs.saved_points()

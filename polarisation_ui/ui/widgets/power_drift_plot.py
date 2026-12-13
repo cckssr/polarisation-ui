@@ -41,6 +41,7 @@ class PowerDriftIntensityPlot(QWidget):
         """
         super().__init__(parent)
         self._config: AppConfig = config if config is not None else default_config()
+        self._power = False  # plotting optical power (W) instead of the PD-TIA voltage
         self._setup_plot()
 
     def _setup_plot(self) -> None:
@@ -78,18 +79,25 @@ class PowerDriftIntensityPlot(QWidget):
             text("plots.power_drift_time_label"),
             units=text("plots.power_drift_time_units"),
         )
+        quantity = "power" if self._power else "intensity"
         self._plot_widget.setLabel(
             "left",
-            text("plots.power_drift_intensity_label"),
-            units=text("plots.power_drift_intensity_units"),
+            text(f"plots.power_drift_{quantity}_label"),
+            units=text(f"plots.power_drift_{quantity}_units"),
         )
         self._plot_widget.plotItem.legend.getLabel(self._curve).setText(
-            text("plots.power_drift_legend_intensity")
+            text(f"plots.power_drift_legend_{quantity}")
         )
 
+    def set_power_mode(self, power: bool) -> None:
+        """Label the curve as optical power (W) or as PD-TIA voltage (V)."""
+        if power != self._power:
+            self._power = power
+            self._apply_labels()
+
     def set_data(self, t_min: list[float], intensity: list[float]) -> None:
-        """Replace the plotted intensity curve with new (time, intensity) samples."""
-        self._curve.setData(t_min, intensity)
+        """Replace the plotted curve with new (time, value) samples; gaps (NaN) stay open."""
+        self._curve.setData(t_min, intensity, connect="finite")
 
     def clear(self) -> None:
         """Remove all plotted data."""

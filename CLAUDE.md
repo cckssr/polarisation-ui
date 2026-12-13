@@ -197,7 +197,7 @@ Register once in `widgets/tabs/__init__.py`:
 TabRegistry.register(MyExperimentTab)
 ```
 
-`TabHost` instantiates registered tabs, hides those whose `required_modules` are not injected or that the active profile lists in `hidden_tabs`; `MainWindow` never names a concrete tab. A tab that starts threads overrides `shutdown()`: `MainWindow.closeEvent` calls `TabHost.shutdown()` before the devices are released (KDC sweeps use `plot_tab_base.stop_kdc_sweep`). Add the tab's form strings under `ui.my_experiment_tab` and its title under `ui.tabs.my_experiment`, and its guide entries (`guide.experiments.my_experiment`, `guide.tab_targets.my_experiment`, `ui.guide_panel.step_record_my_experiment` / `hint_record_…` / `step_finish_…` / `hint_finish_…` and `issue_<issue>_my_experiment` per listed issue).
+`TabHost` instantiates registered tabs, hides those whose `required_modules` are not injected or that the active profile lists in `hidden_tabs`; `MainWindow` never names a concrete tab. Tabs with points implement `get_saved_points()` / `build_export()` (Save, guide progress); `persist_points = False` keeps a long recording (power drift) out of the session state. A tab that starts threads overrides `shutdown()`: `MainWindow.closeEvent` calls `TabHost.shutdown()` before the devices are released (KDC sweeps use `plot_tab_base.stop_kdc_sweep`). Add the tab's form strings under `ui.my_experiment_tab` and its title under `ui.tabs.my_experiment`, and its guide entries (`guide.experiments.my_experiment`, `guide.tab_targets.my_experiment`, `ui.guide_panel.step_record_my_experiment` / `hint_record_…` / `step_finish_…` / `hint_finish_…` and `issue_<issue>_my_experiment` per listed issue).
 
 ## Connection Resilience Policy
 

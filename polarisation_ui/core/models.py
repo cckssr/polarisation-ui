@@ -127,6 +127,19 @@ class MalusPoint:
 
 
 @dataclass
+class DriftSample:
+    """One sample of the laser-drift recording (elapsed time since the recording started)."""
+
+    t_s: float
+    intensity_V: float
+    sample_angle: float
+    detector_angle: float
+    pdtia_gain: int = 0
+    power_W: float | None = None
+    detector: str = "pdtia"  # "pdtia" or "pm400" — see core.detector
+
+
+@dataclass
 class EllipsometryPoint:
     """One raw analyser-sweep sample within a single angle-of-incidence measurement."""
 

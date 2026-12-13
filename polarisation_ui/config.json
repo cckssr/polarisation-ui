@@ -1050,6 +1050,7 @@
       "buttonClear": "Drift-Daten löschen",
       "buttonClear@tooltip": "Alle gesammelten Drift-Daten löschen und die Zeitmessung neu starten",
       "stat_voltage": "{value} V",
+      "stat_power": "{value} µW",
       "delta_angle": "{value}°"
     },
     "waveplate_tab": {
@@ -1196,6 +1197,9 @@
       "power_drift_angle_label": "Winkel",
       "power_drift_angle_units": "°",
       "power_drift_legend_intensity": "Intensität",
+      "power_drift_power_label": "Leistung",
+      "power_drift_power_units": "W",
+      "power_drift_legend_power": "Leistung",
       "power_drift_legend_sample": "Probenwinkel (θS)",
       "power_drift_legend_detector": "Detektorwinkel (θD)",
       "power_drift_hour_marker": "1 h"
