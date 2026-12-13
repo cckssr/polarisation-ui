@@ -158,6 +158,17 @@ class Experiment:
     tab_id: str
     points: int = 0
     missing: tuple[str, ...] = ()  # host modules it waits for (then it is not available)
+    # Fingerprint of the points (e.g. the last one): a point deleted and another recorded
+    # keeps the count but changes what was saved.
+    content: str = ""
+
+    def saved_as(self, snapshot: Experiment | None) -> bool:
+        """Whether *snapshot* (this experiment at its last save) holds the same points."""
+        return (
+            snapshot is not None
+            and self.points > 0
+            and (snapshot.points, snapshot.content) == (self.points, self.content)
+        )
 
 
 @dataclass(frozen=True)
@@ -290,15 +301,15 @@ def active_issues(
 def experiment_entries(
     experiments: Sequence[Experiment],
     active: str,
-    saved_points: Mapping[str, int],
+    saved_points: Mapping[str, Experiment],
 ) -> tuple[ExperimentEntry, ...]:
-    """The overview lines; ``saved_points``: point count of each experiment at its last save."""
+    """The overview lines; ``saved_points``: each experiment as it was at its last save."""
     entries: list[ExperimentEntry] = []
     for exp in experiments:
         if exp.missing:
             status = EXPERIMENT_UNAVAILABLE
         elif exp.points > 0:
-            saved = saved_points.get(exp.tab_id) == exp.points
+            saved = exp.saved_as(saved_points.get(exp.tab_id))
             status = EXPERIMENT_SAVED if saved else EXPERIMENT_UNSAVED
         elif exp.tab_id in saved_points:
             status = EXPERIMENT_SAVED_EARLIER

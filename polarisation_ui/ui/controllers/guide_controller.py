@@ -69,7 +69,7 @@ class GuideController(QObject):
         self._skipped: dict[str, set[str]] = {}  # tab id -> skipped setup steps
         self._dark_tared = False  # every gain stage has a dark offset
         self._zeroed: dict[str, set[str]] = {e: set() for e in ENCODERS}  # encoder -> tab ids
-        self._saved_points: dict[str, int] = {}  # tab id -> point count at its last save
+        self._saved_points: dict[str, Experiment] = {}  # tab id -> the experiment at its save
         self._lost = False
         self._reconnecting = False
         self._saturated = False
@@ -113,7 +113,8 @@ class GuideController(QObject):
     def state(self) -> GuideState:
         """The application state as the guide sees it (setup flags of the active experiment)."""
         tab = self._tab_id
-        points = next((e.points for e in self._experiments if e.tab_id == tab), 0)
+        current = next((e for e in self._experiments if e.tab_id == tab), Experiment(tab))
+        points = current.points
         connected = self._connection.is_connected
         pm400 = self._data.is_pm400_active
         return GuideState(
@@ -129,7 +130,7 @@ class GuideController(QObject):
             detector_zeroed=tab in self._zeroed["detector"],
             measuring=self._measurement.is_measuring,
             points=points,
-            saved=points > 0 and self._saved_points.get(tab) == points,
+            saved=current.saved_as(self._saved_points.get(tab)),
             saturated=self._saturated,
             encoder_fault=self._encoder_fault,
             kdc_connected=self._kdc.is_connected,
@@ -240,6 +241,8 @@ class GuideController(QObject):
 
     @Slot(str)
     def _on_saved(self, _path: str) -> None:
-        points = next((e.points for e in self._experiments if e.tab_id == self._tab_id), 0)
-        self._saved_points[self._tab_id] = points
+        tab = self._tab_id
+        self._saved_points[tab] = next(
+            (e for e in self._experiments if e.tab_id == tab), Experiment(tab)
+        )
         self.refresh()

@@ -236,7 +236,11 @@ def test_the_overview_tells_saved_unsaved_open_and_unavailable_apart() -> None:
         Experiment("waveplate", 0, missing=("kdc101",)),
         Experiment("power_drift", 0),
     ]
-    saved = {"malus": 5, "brewster": 2, "power_drift": 7}
+    saved = {
+        "malus": Experiment("malus", 5),
+        "brewster": Experiment("brewster", 2),
+        "power_drift": Experiment("power_drift", 7),
+    }
     entries = {e.tab_id: e for e in experiment_entries(experiments, "brewster", saved)}
     assert entries["malus"].status == EXPERIMENT_SAVED
     assert entries["brewster"].status == EXPERIMENT_UNSAVED  # a point added after the save
@@ -248,13 +252,30 @@ def test_the_overview_tells_saved_unsaved_open_and_unavailable_apart() -> None:
 
 def test_all_saved_ignores_unavailable_experiments() -> None:
     entries = experiment_entries(
-        [Experiment("malus", 2), Experiment("waveplate", 0, ("kdc101",))], "malus", {"malus": 2}
+        [Experiment("malus", 2), Experiment("waveplate", 0, ("kdc101",))],
+        "malus",
+        {"malus": Experiment("malus", 2)},
     )
     step = current_step(replace(READY, points=2, saved=True), experiments=entries)
     assert step.step_id == STEP_DONE and step.all_saved
     open_entries = experiment_entries(
-        [Experiment("malus", 2), Experiment("brewster", 0)], "malus", {"malus": 2}
+        [Experiment("malus", 2), Experiment("brewster", 0)],
+        "malus",
+        {"malus": Experiment("malus", 2)},
     )
     assert not current_step(
         replace(READY, points=2, saved=True), experiments=open_entries
     ).all_saved
+
+
+def test_a_replaced_point_with_the_same_count_is_unsaved() -> None:
+    at_save = Experiment("malus", 3, content="MalusPoint(analyser_angle=40.0)")
+    now = Experiment("malus", 3, content="MalusPoint(analyser_angle=50.0)")
+    assert Experiment("malus", 3, content=at_save.content).saved_as(at_save)
+    assert not now.saved_as(at_save)
+    entries = experiment_entries([now], "malus", {"malus": at_save})
+    assert entries[0].status == EXPERIMENT_UNSAVED
+
+
+def test_an_experiment_without_points_is_never_saved() -> None:
+    assert not Experiment("malus", 0).saved_as(Experiment("malus", 0))

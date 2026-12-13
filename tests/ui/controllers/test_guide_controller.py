@@ -144,6 +144,21 @@ def test_measuring_recording_and_saving(online, tmp_path: Path) -> None:
     assert guide.step.step_id == STEP_SAVE
 
 
+def test_a_replaced_point_needs_a_new_save(online, tmp_path: Path) -> None:
+    guide = online.guide
+    _ready(online)
+    guide.skip()  # detector
+    guide.skip()  # dark tare
+    online.measurement.start()
+    guide.set_experiments("malus", [Experiment("malus", 2, content="last=40")])
+    online.measurement.stop()
+    online.measurement.save_export(tmp_path / "malus.csv", _export())
+    assert guide.step.step_id == STEP_DONE
+    # the last point deleted and another recorded: same count, other data
+    guide.set_experiments("malus", [Experiment("malus", 2, content="last=50")])
+    assert guide.step.step_id == STEP_SAVE
+
+
 def test_the_next_experiment_asks_only_for_its_own_zero_without_a_restart(
     online, tmp_path: Path
 ) -> None:

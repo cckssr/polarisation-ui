@@ -253,8 +253,9 @@ class StudentGuide(QObject):
                 continue
             tab = tabs.get(cls.tab_id)
             if tab is not None and widget.isTabVisible(widget.indexOf(tab)):
-                points = len(tab.get_saved_points())  # type: ignore[attr-defined]
-                experiments.append(Experiment(cls.tab_id, points))
+                pts = tab.get_saved_points()  # type: ignore[attr-defined]
+                content = repr(pts[-1]) if pts else ""
+                experiments.append(Experiment(cls.tab_id, len(pts), content=content))
             elif missing := tuple(sorted(cls.required_modules - modules)):
                 experiments.append(Experiment(cls.tab_id, 0, missing))
         self.controller.set_experiments(active, experiments)
