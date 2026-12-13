@@ -1333,10 +1333,11 @@ class KDCSweepWorker(QThread):
            the zero offset was established against the last homing, so a stage
            that never lost its reference doesn't need to re-home every sweep.
         2. For each angle in [start, end] with the given step: move to
-           ``kdc.zero_offset_deg + angle`` via ``move_to_logical()``, wait for
-           a frame timestamped after the move completed (not just a fixed
-           settle), call ``read_average()`` to get (intensity_V, Frame|None),
-           emit ``point_scanned(angle, kdc_pos, intensity_V, frame)``.
+           ``kdc.zero_offset_deg + angle`` via ``move_to_logical()``, wait the
+           settle time, then until the caller's whole averaging window holds
+           only light measured after it (see ``_read_settled``), call
+           ``read_average()`` to get (intensity_V, Frame|None) and emit
+           ``point_scanned(angle, kdc_pos, intensity_V, frame)``.
 
     The zero offset itself is no longer found here — see
     ``KDCZeroFindWorker`` — it is set once from the Configuration tab and read
@@ -1349,7 +1350,7 @@ class KDCSweepWorker(QThread):
     failed = Signal(str)
     log = Signal(str)
 
-    _FRESH_FRAME_MAX_WAIT_S = 1.0
+    _FRESH_FRAME_MAX_WAIT_S = 2.0  # on top of the averaging window
     _FRESH_FRAME_POLL_S = 0.02
 
     def __init__(
@@ -1360,9 +1361,14 @@ class KDCSweepWorker(QThread):
         end_deg: float,
         step_deg: float,
         settle_ms: int = 150,
+        average_window_ms: int = 0,
         parent=None,
     ) -> None:
-        """Store the KDC handle, intensity-reader callback, and sweep parameters."""
+        """Store the KDC handle, intensity-reader callback, and sweep parameters.
+
+        ``average_window_ms`` is the trailing window *read_average* averages frames over;
+        the sweep waits until that window holds only frames measured after the move.
+        """
         super().__init__(parent)
         self._kdc = kdc
         self._read_average = read_average
@@ -1370,6 +1376,7 @@ class KDCSweepWorker(QThread):
         self._end = end_deg
         self._step = step_deg
         self._settle_ms = settle_ms / 1000.0
+        self._average_window_ms = max(0, average_window_ms)
         self._abort: bool = False
 
     def abort(self) -> None:
@@ -1415,22 +1422,29 @@ class KDCSweepWorker(QThread):
         self.finished.emit()
 
     def _read_settled(self, after_ts: float) -> "tuple[float, Frame | None]":
-        """Wait for a reading taken after the move.
+        """Wait until the averaged reading holds only light measured after the move.
 
-        Waits out the settle time, then keeps polling ``read_average()`` until it
-        reflects a frame taken after *after_ts* (i.e. after the move completed)
-        or a bounded timeout elapses — avoids recording a point from a
-        pre-move reading still sitting in the tab's averaging buffer.
+        Each frame is itself a rolling mean of earlier polls (``Frame.window_start``),
+        and *read_average* averages the frames of a trailing window on top. Waits out
+        the settle time, then for the first frame whose own window starts after it,
+        then for one more averaging window of such frames; a bounded timeout keeps a
+        stalled stream from hanging the sweep.
         """
         time.sleep(self._settle_ms)
-        deadline = time.monotonic() + self._FRESH_FRAME_MAX_WAIT_S
+        settled_ms = (after_ts + self._settle_ms) * 1000.0
+        deadline = (
+            time.monotonic() + self._FRESH_FRAME_MAX_WAIT_S + self._average_window_ms / 1000.0
+        )
+        first_clean_ms: int | None = None
         intensity_V, frame = self._read_average()
-        while (
-            frame is not None
-            and frame.ts_ms / 1000.0 < after_ts
-            and not self._abort
-            and time.monotonic() < deadline
-        ):
+        while frame is not None and not self._abort and time.monotonic() < deadline:
+            if first_clean_ms is None and frame.window_start >= settled_ms:
+                first_clean_ms = frame.ts_ms
+            if (
+                first_clean_ms is not None
+                and frame.ts_ms - first_clean_ms >= self._average_window_ms
+            ):
+                break
             time.sleep(self._FRESH_FRAME_POLL_S)
             intensity_V, frame = self._read_average()
         return intensity_V, frame
@@ -1608,7 +1622,10 @@ class KDCZeroFindWorker(QThread):
         if self._last_seen_ts_ms is not None and frame.ts_ms <= self._last_seen_ts_ms:
             return
         self._last_seen_ts_ms = frame.ts_ms
-        intensities.append((frame.ts_ms / 1000.0, self._signal(frame)))
+        # A frame averages the polls since window_start: date it at the middle of that
+        # span, or the minimum lags behind by the travel during half the span.
+        mid_ms = (frame.window_start + frame.ts_ms) / 2.0
+        intensities.append((mid_ms / 1000.0, self._signal(frame)))
 
     def _scan_continuous(
         self, start_deg: float, end_deg: float, timeout_s: float
@@ -1667,11 +1684,13 @@ class KDCZeroFindWorker(QThread):
     # ── Fine pass: stepped, waiting for a fresh frame at each step ──────────
 
     def _read_fresh(self) -> "Frame | None":
-        """Block until a frame newer than the last one consumed arrives.
+        """Block until a frame that averages only light measured after the settle time.
 
-        Waits the fine-pass settle time first, then up to a bounded timeout.
+        Waits the fine-pass settle time first, then up to a bounded timeout for a frame
+        newer than the last one consumed whose own averaging window starts after it.
         """
         time.sleep(self._FINE_SETTLE_S)
+        settled_ms = time.monotonic() * 1000.0
         latest = self._read_latest()
         if latest is not None and latest.detector == DETECTOR_PM400:
             # The PM400 reading in a frame lags the poll thread; let it catch up
@@ -1682,8 +1701,10 @@ class KDCZeroFindWorker(QThread):
             if self._abort:
                 return None
             frame = self._read_latest()
-            if frame is not None and (
-                self._last_seen_ts_ms is None or frame.ts_ms > self._last_seen_ts_ms
+            if (
+                frame is not None
+                and (self._last_seen_ts_ms is None or frame.ts_ms > self._last_seen_ts_ms)
+                and frame.window_start >= settled_ms
             ):
                 self._last_seen_ts_ms = frame.ts_ms
                 return frame

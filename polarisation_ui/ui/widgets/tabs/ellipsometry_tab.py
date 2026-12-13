@@ -689,6 +689,7 @@ class EllipsometryTab(PlotTabBase):
         self._sweep_worker = KDCSweepWorker(
             kdc=self._kdc,
             read_average=self._compute_average,
+            average_window_ms=_AVERAGE_WINDOW_MS,
             start_deg=self._ui.spinSweepStart.value(),
             end_deg=self._ui.spinSweepEnd.value(),
             step_deg=self._ui.spinSweepStep.value(),

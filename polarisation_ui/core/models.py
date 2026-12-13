@@ -75,6 +75,11 @@ class Frame:
     (intensity - power_offset_V)``. It is the calibration profile's per-gain
     zero-light voltage minus the user's dark tare, and 0.0 when no profile is
     in use.
+
+    ``window_start_ms`` is the poll time (same clock as ``ts_ms``) of the oldest sample
+    folded into this frame's averaged ``intensity`` / ``power_W``; ``None`` means the
+    frame holds a single sample taken at ``ts_ms``. A frame describes the light after
+    some instant only when its window starts after that instant.
     """
 
     ts_ms: int
@@ -87,6 +92,12 @@ class Frame:
     stat: int = 0  # streaming stat bitmask (see docstring)
     power_offset_V: float = 0.0  # tare-domain zero-light offset — see docstring
     detector: str = "pdtia"  # "pdtia" or "pm400" — see core.detector
+    window_start_ms: int | None = None  # oldest averaged sample — see docstring
+
+    @property
+    def window_start(self) -> int:
+        """Poll time (ms) of the oldest sample averaged into this frame."""
+        return self.ts_ms if self.window_start_ms is None else self.window_start_ms
 
 
 @dataclass

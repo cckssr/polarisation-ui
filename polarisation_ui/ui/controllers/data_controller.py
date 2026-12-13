@@ -204,6 +204,9 @@ class DataController(QObject):
         # the calibration profile carries its own zero-light offset per gain,
         # and clipping at 0 would discard the (small, negative) dark readings.
         self._raw_voltage_buffer: deque[float] = deque(maxlen=self._acq_settings.pdtia_averages)
+        # Poll time (monotonic ms) of each sample in the intensity buffers, so a Frame can say
+        # how far back its averaged intensity reaches (Frame.window_start_ms).
+        self._intensity_ts_buffer: deque[int] = deque(maxlen=self._acq_settings.pdtia_averages)
 
         # Spike filter: last accepted angles for derivative check.
         self._last_sample_angle: float | None = None
@@ -283,6 +286,7 @@ class DataController(QObject):
         self._det_buffer = deque(maxlen=settings.det_averages)
         self._intensity_buffer = deque(maxlen=settings.pdtia_averages)
         self._raw_voltage_buffer = deque(maxlen=settings.pdtia_averages)
+        self._intensity_ts_buffer = deque(maxlen=settings.pdtia_averages)
         self.sample_inverted = settings.sample_stage_inverted
         Debug.info(
             f"Acq settings updated: "
@@ -469,6 +473,7 @@ class DataController(QObject):
             # different gains for the next few polls.
             self._intensity_buffer.clear()
             self._raw_voltage_buffer.clear()
+            self._intensity_ts_buffer.clear()
             Debug.info(f"DataController: PDTIA gain updated to stage {stage}")
         return ok
 
@@ -752,6 +757,7 @@ class DataController(QObject):
             )
 
             raw_intensity = self._read_raw_adc(detector_angle)
+            poll_ts_ms = int(time.monotonic() * 1000)
 
             # Dark tare: accumulate raw samples of the stage being measured; the offsets apply
             # once the run is complete (it may switch the gain here).
@@ -766,6 +772,7 @@ class DataController(QObject):
             if not math.isnan(intensity):
                 self._intensity_buffer.append(intensity)
                 self._raw_voltage_buffer.append(raw_intensity)
+                self._intensity_ts_buffer.append(poll_ts_ms)
             display_intensity = (
                 sum(self._intensity_buffer) / len(self._intensity_buffer)
                 if self._acq_settings.pdtia_average_on and self._intensity_buffer
@@ -788,10 +795,13 @@ class DataController(QObject):
             power_offset_V = 0.0
             power_W: float | None = None
             detector_source = DETECTOR_PDTIA
+            averaged = self._acq_settings.pdtia_average_on and self._intensity_ts_buffer
+            window_start_ms = self._intensity_ts_buffer[0] if averaged else poll_ts_ms
             if self._pm400 is not None:
                 detector_source = DETECTOR_PM400
                 if time.monotonic() - self._pm400_last_ts <= _PM400_STALE_S:
                     power_W = self._pm400_power_W
+                    window_start_ms = min(window_start_ms, int(self._pm400_last_ts * 1000))
             elif self._calibration_profile is not None:
                 conv_factor = self._calibration_profile.conversion_factor(self._current_pdtia_gain)
                 if conv_factor is not None and not math.isnan(raw_intensity):
@@ -812,7 +822,8 @@ class DataController(QObject):
             self.power_updated.emit(power_W if power_W is not None else float("nan"))
 
             frame = Frame(
-                ts_ms=int(time.monotonic() * 1000),
+                ts_ms=poll_ts_ms,
+                window_start_ms=window_start_ms,
                 sample_angle=display_sample,
                 detector_angle=display_det,
                 intensity=display_intensity,
