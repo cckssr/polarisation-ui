@@ -1228,7 +1228,7 @@ def test_each_profile_keeps_its_own_layout_keys(qtbot, persistent_env, layout_fi
     assert _stored(layout_file, "window/student/state") is not None
     assert _stored(layout_file, "window/state") is None
 
-    expert = load_config()
+    expert = load_config(profile="expert")
     other = _open(qtbot, expert)
     assert other._layout_key("state") == "window/state"
     other.close()

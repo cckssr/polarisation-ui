@@ -66,11 +66,11 @@ class TestPackagedConfig:
         assert {"version", "application", "connection", "ui", "messages", "profiles"} <= set(data)
         assert "plot_colors" in data
 
-    def test_the_application_starts_as_expert_maximized(self):
+    def test_the_application_starts_as_student_maximized(self):
         cfg = load_config()
-        assert cfg.get("application.profile") == "expert"
+        assert cfg.get("application.profile") == "student"
         assert cfg.get("application.window_mode") == "maximized"
-        assert cfg.profile == "expert"
+        assert cfg.profile == "student"
 
     def test_every_form_has_a_ui_section(self):
         from polarisation_ui.pyqt.sync_texts import PYQT_DIR

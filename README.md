@@ -181,7 +181,7 @@ The application is configured via `polarisation_ui/config.json`. German UI strin
 | Key path                            | Type   | Default                           | Description                                             |
 | ----------------------------------- | ------ | --------------------------------- | ------------------------------------------------------- |
 | `application.name`                  | string | `"Polarisation UI"`               | Application name (log files, Qt application name)       |
-| `application.profile`               | string | `"expert"`                        | Start profile: `expert` or `student` (Praktikum)        |
+| `application.profile`               | string | `"student"`                       | Start profile: `expert` or `student` (Praktikum)        |
 | `application.window_mode`           | string | `"maximized"`                     | Start mode: `maximized`, `fullscreen` or `normal`       |
 | `debug.level_default`               | string | `"info"`                          | Log level: `verbose`, `info`, `error`, `off`            |
 | `connection.max_retry_attempts`     | int    | `10`                              | Serial reconnect attempts before giving up              |

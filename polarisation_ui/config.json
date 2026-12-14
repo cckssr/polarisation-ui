@@ -4,7 +4,7 @@
   "application": {
     "name": "Polarisation UI",
     "author": "C. Kessler, K. Brandt",
-    "profile": "expert",
+    "profile": "student",
     "window_mode": "maximized"
   },
   "debug": {
@@ -19,23 +19,23 @@
     "gain_auto_switch_power_W": {
       "1": {
         "min": 8e-5,
-        "max": 1.0
+        "max": 1e-3
       },
       "2": {
         "min": 8e-6,
-        "max": 0.00012
+        "max": 2e-4
       },
       "3": {
-        "min": 8e-7,
-        "max": 1.2e-5
+        "min": 2e-6,
+        "max": 5e-5
       },
       "4": {
-        "min": 0.0,
-        "max": 1.2e-6
+        "min": 9e-7,
+        "max": 3e-5
       }
     },
     "dark_tare": {
-      "samples_per_gain": 10,
+      "samples_per_gain": 20,
       "settle_ms": 300
     }
   },

@@ -23,8 +23,8 @@ FAST_SIM = {
 
 @pytest.fixture
 def config() -> AppConfig:
-    """The packaged configuration (expert profile) with fast simulation timings."""
-    return load_config(overrides=FAST_SIM)
+    """The packaged configuration, pinned to the expert profile, with fast simulation timings."""
+    return load_config(overrides=FAST_SIM, profile="expert")
 
 
 @pytest.fixture(autouse=True)
