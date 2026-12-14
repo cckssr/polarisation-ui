@@ -195,6 +195,12 @@ class MockArduino:
         """
         self._stop_flag = True
         self._running = False
+        # Let the run loop finish first: it holds the master fd number, and once that number is
+        # closed here the next openpty() can reuse it, so a late emit would write a stream frame
+        # into the next mock's PTY.
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
         with self._pty_lock:
             fd, self.pty_master = self.pty_master, None
         if fd is not None:
