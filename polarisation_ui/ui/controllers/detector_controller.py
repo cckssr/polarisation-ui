@@ -14,6 +14,7 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 from polarisation_ui.core.dark_tare import DarkTareSettings
 from polarisation_ui.core.power_calibration import (
+    BUNDLED_PROFILES_DIR,
     PROFILES_DIR,
     PowerCalibrationProfile,
     load_gain_power_limits,
@@ -62,6 +63,7 @@ class DetectorController(QObject):
         self._status = status
         self._connection = connection
         self._profiles_dir = profiles_dir
+        self._bundled_profiles_dir: Path | None = BUNDLED_PROFILES_DIR
         self._limits = load_gain_power_limits(config.data)
 
         self._calibration_profile: PowerCalibrationProfile | None = None
@@ -220,8 +222,8 @@ class DetectorController(QObject):
 
     # ---- calibration profile -------------------------------------------------------------
     def list_profiles(self) -> list[Path]:
-        """Calibration profile files, newest layout as defined by ``PowerCalibrationProfile``."""
-        return PowerCalibrationProfile.list_profiles(self._profiles_dir)
+        """User profiles plus the ones shipped with the package (user file wins on a name clash)."""
+        return PowerCalibrationProfile.list_profiles(self._profiles_dir, self._bundled_profiles_dir)
 
     @Slot(object)
     def select_profile(self, path: Path | None) -> None:

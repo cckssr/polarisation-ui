@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from polarisation_ui.core.power_calibration import (
+    BUNDLED_PROFILES_DIR,
     GainCalibration,
     PowerCalibrationProfile,
     load_gain_power_limits,
@@ -234,3 +235,32 @@ class TestLoadGainPowerLimits:
             }
         }
         assert load_gain_power_limits(config) == {1: (1e-4, 1.0)}
+
+
+class TestListProfilesWithBundled:
+    def test_merges_both_folders_sorted_by_name(self, tmp_path):
+        user, bundled = tmp_path / "user", tmp_path / "bundled"
+        user.mkdir()
+        bundled.mkdir()
+        (user / "b.json").write_text("{}")
+        (bundled / "a.json").write_text("{}")
+        found = PowerCalibrationProfile.list_profiles(user, bundled)
+        assert [p.name for p in found] == ["a.json", "b.json"]
+
+    def test_user_file_replaces_bundled_file_of_same_name(self, tmp_path):
+        user, bundled = tmp_path / "user", tmp_path / "bundled"
+        user.mkdir()
+        bundled.mkdir()
+        (user / "a.json").write_text("{}")
+        (bundled / "a.json").write_text("{}")
+        assert PowerCalibrationProfile.list_profiles(user, bundled) == [user / "a.json"]
+
+    def test_missing_folders_give_empty_list(self, tmp_path):
+        assert PowerCalibrationProfile.list_profiles(tmp_path / "x", tmp_path / "y") == []
+
+    @pytest.mark.parametrize("device_id", ["E73520", "E20057"])
+    def test_shipped_profile_loads_and_is_picked_by_its_device_id(self, tmp_path, device_id):
+        profiles = PowerCalibrationProfile.list_profiles(tmp_path, BUNDLED_PROFILES_DIR)
+        best = select_best_profile_for_device_id(profiles, device_id)
+        assert best is not None
+        assert PowerCalibrationProfile.load(best).gain_cal(1).fit() is not None

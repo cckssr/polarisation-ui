@@ -38,6 +38,8 @@ from datetime import datetime
 from pathlib import Path
 
 PROFILES_DIR: Path = Path.home() / ".config" / "polarisation-ui" / "detector_profiles"
+# Profiles shipped with the package (newest per detector); the user directory takes precedence.
+BUNDLED_PROFILES_DIR: Path = Path(__file__).resolve().parent.parent / "calibrations"
 
 VALID_GAIN_STAGES: tuple[int, ...] = (1, 2, 3, 4)
 
@@ -280,11 +282,19 @@ class PowerCalibrationProfile:
         }
 
     @staticmethod
-    def list_profiles(directory: Path = PROFILES_DIR) -> list[Path]:
-        """Return sorted list of .json profile files in *directory*."""
-        if not directory.exists():
-            return []
-        return sorted(directory.glob("*.json"))
+    def list_profiles(
+        directory: Path = PROFILES_DIR, bundled_directory: Path | None = None
+    ) -> list[Path]:
+        """Return the .json profile files in *directory*, sorted by file name.
+
+        Profiles in *bundled_directory* (shipped with the package) are listed too; a user
+        file with the same name replaces the bundled one.
+        """
+        found: dict[str, Path] = {}
+        for folder in (bundled_directory, directory):
+            if folder is not None and folder.is_dir():
+                found.update({path.name: path for path in folder.glob("*.json")})
+        return [found[name] for name in sorted(found)]
 
     @staticmethod
     def default_path(name: str, directory: Path = PROFILES_DIR) -> Path:
@@ -364,7 +374,7 @@ def select_best_profile_for_device_id(profiles: list[Path], device_id: str) -> P
     def _sort_key(path: Path) -> tuple:
         stem = path.stem
         if len(stem) >= 8 and stem[:8].isdigit():
-            return (1, stem[:8])
-        return (0, "")
+            return (1, stem[:8], stem)
+        return (0, "", stem)
 
     return sorted(matching, key=_sort_key, reverse=True)[0]
