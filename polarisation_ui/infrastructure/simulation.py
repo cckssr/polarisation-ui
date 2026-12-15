@@ -1,8 +1,9 @@
 """Hardware-free bench for ``--simulate`` and the UI tests.
 
 Bundles the existing in-memory / PTY mocks: a ``MockArduino`` behind a PTY port (talks SCPI to the
-real ``DualEncoderArduino`` client), a ``MockKDC101Polariser`` and a ``MockPM400`` whose power
-follows the polariser angle (Malus's law).
+real ``DualEncoderArduino`` client), a ``MockKDC101Polariser``, a ``MockPM400`` whose power
+follows the polariser angle (Malus's law) and a ``MockSpectrometer`` that sees a film sample
+through the KDC101 as rotating analyser.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from polarisation_ui.infrastructure.logging import Debug
 from polarisation_ui.infrastructure.mocks.mock_arduino import MockArduino
 from polarisation_ui.infrastructure.mocks.mock_kdc101_polariser import MockKDC101Polariser
 from polarisation_ui.infrastructure.mocks.mock_pm400 import MockPM400
+from polarisation_ui.infrastructure.mocks.mock_spectrometer import MockSpectrometer
 
 
 class _PolariserAngle:
@@ -32,7 +34,7 @@ class _PolariserAngle:
 
 
 class SimulatedBench:
-    """A complete simulated polarisation bench (Arduino PTY, KDC101 polariser, PM400)."""
+    """A complete simulated bench (Arduino PTY, KDC101 polariser, PM400, spectrometer)."""
 
     DRIFT_INTERVAL_S = 0.05
 
@@ -47,6 +49,8 @@ class SimulatedBench:
         self.port: str = self.arduino.start()
         self.kdc = MockKDC101Polariser()
         self.pm400 = MockPM400(kdc_mock=_PolariserAngle(self.kdc))
+        # the spectroscopic ellipsometry tab uses the KDC101 as the rotating analyser
+        self.spectrometer = MockSpectrometer(analyser=_PolariserAngle(self.kdc), light_port=0)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         if drift:

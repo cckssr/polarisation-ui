@@ -12,6 +12,7 @@ from PySide6.QtCore import QObject
 from polarisation_ui.core.auto_calibration_settings import AutoCalibrationConnectionSettings
 from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
+from polarisation_ui.infrastructure.devices.avantes_spectrometer import AvantesSpectrometer
 from polarisation_ui.infrastructure.devices.kdc101_polariser import KDC101Polariser
 from polarisation_ui.infrastructure.devices.pm400 import PM400PowerMeter
 from polarisation_ui.infrastructure.logging import Debug
@@ -24,6 +25,7 @@ from polarisation_ui.ui.controllers.kdc_controller import KdcController
 from polarisation_ui.ui.controllers.measurement_controller import MeasurementController
 from polarisation_ui.ui.controllers.pm400_controller import PM400Controller
 from polarisation_ui.ui.controllers.session_controller import SessionController
+from polarisation_ui.ui.controllers.spectrometer_controller import SpectrometerController
 from polarisation_ui.ui.controllers.status import StatusHub
 
 if TYPE_CHECKING:  # the mocks are not part of the production wheel, see create()
@@ -59,6 +61,7 @@ class AppContext:
     measurement: MeasurementController
     session: SessionController
     guide: GuideController
+    spectrometer: SpectrometerController
     simulation: SimulatedBench | None = None
     _scratch: tempfile.TemporaryDirectory[str] | None = None
 
@@ -129,6 +132,17 @@ class AppContext:
             parent=parent,
         )
         guide = GuideController(config, connection, detector, measurement, data, kdc, parent=parent)
+        spectrometer_device = (
+            bench.spectrometer
+            if bench is not None
+            else AvantesSpectrometer(
+                host=str(config.get("spectrometer.host", "")),
+                libusb_path=str(config.get("spectrometer.libusb_path", "")),
+            )
+        )
+        spectrometer = SpectrometerController(config, status, spectrometer_device, parent=parent)
+        if bench is not None:  # the simulated LED is switched by its own output
+            spectrometer.set_light_output(bench.spectrometer.light_port, False)
         return cls(
             config=config,
             status=status,
@@ -140,6 +154,7 @@ class AppContext:
             measurement=measurement,
             session=session,
             guide=guide,
+            spectrometer=spectrometer,
             simulation=bench,
             _scratch=scratch,
         )
@@ -147,6 +162,7 @@ class AppContext:
     def shutdown(self) -> None:
         """Stop measurement, polling and workers, close all devices (window close)."""
         self.session.shutdown()
+        self.spectrometer.shutdown()  # the scan ends before the KDC101 is released
         if self.data.is_measuring():
             self.data.stop_measurement()
         self.connection.shutdown()

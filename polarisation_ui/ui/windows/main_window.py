@@ -364,6 +364,7 @@ class MainWindow(QMainWindow):
             self.ctx.measurement.is_measuring
             or self.ctx.kdc.zero_find_running
             or has_running_thread(self.ctx.kdc)
+            or self.ctx.spectrometer.is_busy
             or any(has_running_thread(tab) for tab in self.tabs.tabs)
             or self.aux.has_running_workers()
         )

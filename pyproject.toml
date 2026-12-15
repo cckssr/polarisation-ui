@@ -134,6 +134,7 @@ files = [
     "polarisation_ui/pyqt/power_drift_tab.ui",
     "polarisation_ui/pyqt/readout_panel.ui",
     "polarisation_ui/pyqt/save_panel.ui",
+    "polarisation_ui/pyqt/spectral_ellipsometry_tab.ui",
     "polarisation_ui/pyqt/stage_panel.ui",
     "polarisation_ui/pyqt/waveplate_tab.ui",
     "polarisation_ui/pyqt/preview.py",

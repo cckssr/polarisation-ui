@@ -76,6 +76,44 @@
     "spike_max_delta_deg": 10.0,
     "spike_reset_after": 5
   },
+  "spectrometer": {
+    "host": "",
+    "libusb_path": "",
+    "integration_ms": 10.0,
+    "averages": 1,
+    "band_nm": [
+      420.0,
+      750.0
+    ],
+    "live_interval_ms": 100,
+    "digital_outputs": 10,
+    "light_output_port": -1,
+    "light_off_level": false,
+    "light_settle_ms": 300,
+    "auto_dark": true,
+    "auto_dark_interval_min": 10.0,
+    "dark_max_age_min": 30.0,
+    "dark_status_refresh_ms": 2000,
+    "auto_integration_angles": [
+      0.0,
+      45.0,
+      90.0,
+      135.0
+    ],
+    "auto_integration": {
+      "target_fraction": 0.8,
+      "tolerance": 0.05,
+      "max_iterations": 12,
+      "min_ms": 0.01,
+      "max_ms": 5000.0,
+      "baseline_percentile": 5.0,
+      "saturation_fraction": 0.98,
+      "search_averages": 1
+    },
+    "cauchy_fit": {
+      "max_wavelengths": 80
+    }
+  },
   "data_controller": {
     "max_history_size": 1000,
     "high_speed_mode": {
@@ -155,6 +193,10 @@
         "ellipsometry.buttonStartSweep",
         "ellipsometry.buttonAcceptPoint"
       ],
+      "spectral_ellipsometry": [
+        "spectral_ellipsometry.buttonAutoIntegration",
+        "spectral_ellipsometry.buttonStartScan"
+      ],
       "power_drift": [
         "measurement_panel.buttonStop"
       ]
@@ -170,6 +212,12 @@
       ]
     },
     "experiments": {
+      "spectral_ellipsometry": {
+        "setup": [],
+        "issues": [
+          "kdc_missing"
+        ]
+      },
       "malus": {
         "setup": [
           "detector",
@@ -873,6 +921,12 @@
       "issue_saturated_ellipsometry": "Detektor übersteuert: Ψ und Δ werden falsch. Eine niedrigere feste Gainstufe wählen (nicht „AUTO“, damit sie während des Scans gleich bleibt) und den Analysator-Scan wiederholen.",
       "issue_encoder_fault_ellipsometry": "Ein Winkelsensor meldet einen Fehler: der Einfallswinkel ist unzuverlässig. Keine Ergebnisse übernehmen und die Betreuung informieren.",
       "issue_kdc_missing_ellipsometry": "Motorisierter Polarisator nicht verbunden: kein automatischer Analysator-Scan. Punkte unter „Manueller Analysatorpunkt“ aufnehmen oder den Polarisator verbinden.",
+      "device_spectrometer": "Spektrometer",
+      "step_record_spectral_ellipsometry": "Spektrometer einrichten und Analysator-Scan starten",
+      "hint_record_spectral_ellipsometry": "Spektrometer verbinden, Auto-Integration ausführen und ein Dunkelspektrum aufnehmen. Dann den Einfallswinkel einstellen und „Scan starten“.",
+      "step_finish_spectral_ellipsometry": "Weitere Einfallswinkel messen, danach „Stop“",
+      "hint_finish_spectral_ellipsometry": "Für jeden weiteren Einfallswinkel Probe und Detektorarm einstellen und den Scan wiederholen. Unter „Schichtmodell“ lassen sich alle Scans gemeinsam fitten. Danach rechts unter „Messung“ „Stop“ klicken.",
+      "issue_kdc_missing_spectral_ellipsometry": "KDC101 (Analysator) nicht verbunden: kein Analysator-Scan möglich. Links den KDC101 verbinden.",
       "issue_saturated_power_drift": "Detektor übersteuert: die Drift ist so nicht messbar. Eine niedrigere Gainstufe wählen und die Aufzeichnung neu beginnen.",
       "issue_encoder_fault_power_drift": "Ein Winkelsensor meldet einen Fehler: die Winkelstabilität ist nicht auswertbar, die Intensität wird weiter aufgezeichnet."
     },
@@ -1284,17 +1338,162 @@
       "power_drift_legend_power": "Leistung",
       "power_drift_legend_sample": "Probenwinkel (θS)",
       "power_drift_legend_detector": "Detektorwinkel (θD)",
-      "power_drift_hour_marker": "1 h"
+      "power_drift_hour_marker": "1 h",
+      "spectrum_x_label": "Wellenlänge",
+      "spectrum_x_units": "nm",
+      "spectrum_y_label": "Counts",
+      "spectrum_legend_signal": "Spektrum",
+      "spectrum_legend_dark": "Dunkelspektrum",
+      "spectral_psi_delta_upper_label": "Ψ (°)",
+      "spectral_psi_delta_lower_label": "Δ (°)",
+      "spectral_nk_upper_label": "n (pseudo)",
+      "spectral_nk_lower_label": "k (pseudo)"
     },
     "common": {
       "pm400_none_found": "Kein PM400 gefunden"
+    },
+    "spectral_ellipsometry_tab": {
+      "tabPageSpectrum@tab": "Spektrum",
+      "tabPagePsiDelta@tab": "Ψ / Δ",
+      "tabPageNk@tab": "n / k",
+      "tableScans@tooltip": "Abgeschlossene Analysator-Scans (eine Zeile je Einfallswinkel). Auswahl zeigt den Scan in den Spektren.",
+      "groupSpectrometer": "Spektrometer",
+      "comboDevice@tooltip": "Gefundene Avantes-Spektrometer (Seriennummer)",
+      "buttonRefreshDevices": "Suchen",
+      "buttonRefreshDevices@tooltip": "Nach angeschlossenen Spektrometern suchen",
+      "buttonConnect": "Verbinden",
+      "buttonDisconnect": "Trennen",
+      "labelDeviceInfo": "Gerät:",
+      "groupAcquisition": "Aufnahme",
+      "labelIntegration": "Integrationszeit:",
+      "spinIntegration@suffix": " ms",
+      "spinIntegration@tooltip": "Integrationszeit pro Einzelscan",
+      "labelAverages": "Mittelungen:",
+      "spinAverages@tooltip": "Anzahl Einzelscans, die das Spektrometer mittelt",
+      "labelPeak": "Maximum:",
+      "checkAutoAtAnalyser": "Bei hellster Analysatorstellung",
+      "checkAutoAtAnalyser@tooltip": "Vor der Suche den Analysator auf die hellste Stellung fahren, damit der Scan nirgends übersteuert",
+      "buttonAutoIntegration": "Auto-Integration",
+      "buttonAutoIntegration@tooltip": "Integrationszeit so einstellen, dass das Maximum im Auswertebereich den Zielpegel erreicht",
+      "checkLive": "Live-Spektrum",
+      "checkLive@tooltip": "Spektren fortlaufend aufnehmen und anzeigen",
+      "groupDark": "Dunkelspektrum",
+      "labelLightPort": "Lichtschalter:",
+      "comboLightPort@tooltip": "Digitalausgang des Spektrometers, der die LED (oder einen Shutter) schaltet. Ohne Ausgang wird das Dunkelspektrum von Hand aufgenommen.",
+      "checkLightOffHigh": "Licht aus bei High-Pegel",
+      "checkLightOffHigh@tooltip": "Angehakt: High am Ausgang schaltet das Licht aus; sonst Low",
+      "checkAutoDark": "Automatisch erneuern",
+      "checkAutoDark@tooltip": "Dunkelspektrum im Intervall und nach jeder Änderung der Aufnahme automatisch neu aufnehmen (braucht den Lichtschalter)",
+      "labelAutoDarkInterval": "Intervall:",
+      "spinAutoDarkInterval@suffix": " min",
+      "labelDarkStatus": "Status:",
+      "buttonTakeDark": "Dunkelspektrum aufnehmen",
+      "groupGeometry": "Geometrie",
+      "labelPolariser": "Polarisator P:",
+      "spinPolariser@suffix": " °",
+      "spinPolariser@tooltip": "Fester Polarisator-Azimut relativ zur Einfallsebene (nicht 0° oder 90°)",
+      "labelAnalyserOffset": "Analysator-Offset:",
+      "spinAnalyserOffset@suffix": " °",
+      "spinAnalyserOffset@tooltip": "Analysator-Azimut bei KDC101-Stellung 0 (Standard: P + 90°, gekreuzt im Geradeausstrahl)",
+      "labelAmbientIndex": "n Umgebung:",
+      "labelAoi": "Einfallswinkel:",
+      "spinAoi@suffix": " °",
+      "checkAoiFromEncoder": "Vom Probenencoder",
+      "checkAoiFromEncoder@tooltip": "Einfallswinkel aus dem Probenwinkel relativ zum AOI-Nullpunkt übernehmen",
+      "labelLiveAoi": "AOI live:",
+      "buttonSetAoiZero": "AOI-Nullpunkt setzen",
+      "buttonSetAoiZero@tooltip": "Aktuellen Probenwinkel als senkrechten Einfall (0°) übernehmen",
+      "labelKdcPosition": "Analysator:",
+      "groupScan": "Analysator-Scan",
+      "labelScanStart": "Start:",
+      "spinScanStart@suffix": " °",
+      "labelScanEnd": "Ende:",
+      "spinScanEnd@suffix": " °",
+      "labelScanStep": "Schritt:",
+      "spinScanStep@suffix": " °",
+      "labelSettleMs": "Wartezeit:",
+      "spinSettleMs@suffix": " ms",
+      "spinSettleMs@tooltip": "Wartezeit nach jeder Analysatorbewegung vor der Aufnahme",
+      "labelScanProgress": "Fortschritt:",
+      "buttonStartScan": "Scan starten",
+      "buttonAbortScan": "Abbrechen",
+      "groupEvaluation": "Auswertung",
+      "labelBand": "Bereich (nm):",
+      "spinBandMin@tooltip": "Untere Grenze des Auswertebereichs (auch für die Auto-Integration)",
+      "spinBandMax@tooltip": "Obere Grenze des Auswertebereichs",
+      "labelBinning": "Binning:",
+      "spinBinning@suffix": " px",
+      "spinBinning@tooltip": "Benachbarte Pixel mitteln (weniger Rauschen, geringere Auflösung)",
+      "labelModulation": "Modulation:",
+      "buttonDeleteSelected": "Auswahl löschen",
+      "buttonDeleteLast": "Letzten löschen",
+      "buttonClear": "Alle löschen",
+      "groupModel": "Schichtmodell (Cauchy)",
+      "labelSubstrate": "Substrat:",
+      "labelSubstrateN": "n Substrat:",
+      "labelSubstrateK": "k Substrat:",
+      "buttonLoadSubstrate": "Materialdatei laden…",
+      "buttonLoadSubstrate@tooltip": "Textdatei mit Zeilen „Wellenlänge (nm), n, k“",
+      "labelDRange": "Dicke (nm):",
+      "labelARange": "A:",
+      "labelBRange": "B (µm²):",
+      "buttonFitModel": "Modell fitten",
+      "buttonFitModel@tooltip": "Dicke und Cauchy-Parameter einer transparenten Schicht an alle Scans fitten",
+      "labelThickness": "Dicke:",
+      "labelCauchyA": "A:",
+      "labelCauchyB": "B:",
+      "labelMse": "RMS-Abweichung:",
+      "combo_substrate_items": [
+        "Konstant (n, k)",
+        "Materialdatei"
+      ],
+      "table_scans_headers": [
+        "AOI (°)",
+        "Stellungen",
+        "t_int (ms)",
+        "Mittelungen",
+        "Dunkelspektren",
+        "Modulation"
+      ],
+      "light_port_none": "keiner (von Hand)",
+      "light_port_item": "DO{port}",
+      "device_none": "nicht verbunden",
+      "device_info": "{serial} · {pixels} px",
+      "peak_value": "{counts:.0f} ({percent:.0f} %)",
+      "peak_saturated": "{counts:.0f} – übersteuert",
+      "dark_ok": "gültig ({integration_ms:g} ms, vor {age})",
+      "dark_missing": "keins",
+      "dark_settings_changed": "passt nicht zur Aufnahme",
+      "dark_too_old": "veraltet (vor {age})",
+      "age_seconds": "{value:.0f} s",
+      "age_minutes": "{value:.0f} min",
+      "scan_progress": "{current}/{total}",
+      "fmt_angle": "{value}°",
+      "fmt_thickness": "{value:.1f} nm",
+      "fmt_b": "{value:.5f} µm²",
+      "fmt_mse": "{value:.3f}°",
+      "fmt_modulation": "{value:.3f}",
+      "substrate_none": "keine Datei",
+      "series_name": "θ = {aoi}°",
+      "series_current": "laufender Scan",
+      "reason_not_connected": "Spektrometer nicht verbunden",
+      "reason_kdc_missing": "KDC101 (Analysator) nicht verbunden",
+      "reason_not_measuring": "Messung nicht gestartet",
+      "reason_busy": "Spektrometer beschäftigt",
+      "reason_aoi_missing": "Kein Einfallswinkel (AOI-Nullpunkt setzen oder Winkel eintragen)",
+      "tooltip_start_scan": "Analysator schrittweise drehen und je Stellung ein Spektrum aufnehmen",
+      "dark_prompt_title": "Dunkelspektrum",
+      "dark_prompt_text": "Es ist kein Lichtschalter eingestellt. Bitte den Strahl vor dem Spektrometer blockieren und mit OK das Dunkelspektrum aufnehmen.",
+      "substrate_dialog_title": "Materialdatei laden",
+      "substrate_dialog_filter": "Textdateien (*.txt *.csv *.dat *.nk);;Alle Dateien (*)"
     },
     "tabs": {
       "brewster": "Brewster",
       "ellipsometry": "Ellipsometrie",
       "malus": "Malus",
       "waveplate": "Verzögerungsplatte",
-      "power_drift": "Laser-Drift"
+      "power_drift": "Laser-Drift",
+      "spectral_ellipsometry": "Spektrale Ellipsometrie"
     }
   },
   "colors": {
@@ -1495,6 +1694,29 @@
       "verdict_failed": "FEHLGESCHLAGEN",
       "saved_at": "Gespeichert unter:\n{path}"
     },
+    "spectrometer": {
+      "driver_missing": "Spektrometer-Treiber fehlt (Paket avantes-as7010-usb aus spectrum-ui installieren): {error}",
+      "usb_unavailable": "USB-Zugriff nicht möglich (libusb installiert?): {error}",
+      "open_failed": "Spektrometer konnte nicht geöffnet werden: {error}",
+      "acquisition_failed": "Spektrometer-Aufnahme fehlgeschlagen: {error}",
+      "digital_output_failed": "Digitalausgang DO{port} konnte nicht geschaltet werden: {error}",
+      "not_connected": "Spektrometer nicht verbunden",
+      "no_device": "Kein Spektrometer gefunden",
+      "connected": "Spektrometer {serial} verbunden ({pixels} Pixel)",
+      "disconnected": "Spektrometer getrennt",
+      "dark_taken": "Dunkelspektrum aufgenommen ({integration_ms:g} ms)",
+      "dark_required": "Kein gültiges Dunkelspektrum: zuerst „Dunkelspektrum aufnehmen“ (oder einen Lichtschalter einstellen)",
+      "auto_integration_done": "Auto-Integration: {integration_ms:.3f} ms eingestellt",
+      "auto_saturated": "Auto-Integration: selbst bei {min_ms:g} ms übersteuert",
+      "auto_too_weak": "Auto-Integration: selbst bei {max_ms:g} ms zu schwach",
+      "auto_not_converged": "Auto-Integration: nach {iterations} Schritten nicht konvergiert",
+      "auto_band_empty": "Auto-Integration: im Bereich {band} nm liegen keine Pixel",
+      "cancelled": "Spektrometer-Vorgang abgebrochen",
+      "busy": "Das Spektrometer ist gerade beschäftigt",
+      "homing": "KDC101 wird referenziert…",
+      "stage_failed": "Analysator (KDC101) meldet einen Fehler: {error}",
+      "job_failed": "Spektrometer-Vorgang fehlgeschlagen: {error}"
+    },
     "tabs": {
       "brewster_no_peak": "Kein Maximum verfügbar",
       "brewster_gain_changed": "Gainstufe gewechselt – der Detektor-Scan beginnt neu, damit das Maximum nur Werte einer Stufe vergleicht.",
@@ -1512,6 +1734,17 @@
       "ellipsometry_sweep_finished": "Scan abgeschlossen",
       "ellipsometry_sweep_failed": "Scan fehlgeschlagen: {error}",
       "ellipsometry_mean_index_invalid": "Mittlerer Pseudo-Index n ≤ 0 — Modellkurve nicht darstellbar",
+      "spectral_scan_started": "Analysator-Scan gestartet ({count} Stellungen)",
+      "spectral_scan_finished": "Analysator-Scan bei θ = {aoi}° übernommen",
+      "spectral_scan_incomplete": "Analysator-Scan unvollständig – nicht übernommen",
+      "spectral_scan_saturated": "Spektrum übersteuert: Integrationszeit verringern, sonst werden Ψ und Δ falsch",
+      "spectral_aoi_zero_set": "AOI-Nullpunkt gesetzt",
+      "spectral_no_frame": "Kein aktueller Probenwinkel – Messung starten",
+      "spectral_polariser_invalid": "Polarisator-Azimut 0° oder 90°: Ψ und Δ sind so nicht bestimmbar",
+      "spectral_fit_done": "Schichtmodell: d = {thickness:.1f} nm, A = {a:.4f}, B = {b:.5f} µm²",
+      "spectral_fit_failed": "Schichtmodell-Fit fehlgeschlagen: {error}",
+      "spectral_substrate_loaded": "Materialdatei geladen: {name} ({count} Zeilen)",
+      "spectral_substrate_failed": "Materialdatei nicht lesbar: {error}",
       "malus_no_valid_intensity": "Keine gültige Intensität im Puffer",
       "malus_no_points_to_delete": "Keine Punkte zum Löschen",
       "malus_delete_failed": "Punkt konnte nicht gelöscht werden",
@@ -1595,7 +1828,8 @@
         "dockEventLog"
       ],
       "hidden_tabs": [
-        "power_drift"
+        "power_drift",
+        "spectral_ellipsometry"
       ],
       "hidden_widgets": {
         "main_window": [

@@ -1,0 +1,1304 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SpectralEllipsometryTab</class>
+ <widget class="QWidget" name="SpectralEllipsometryTab">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>1218</width>
+    <height>1072</height>
+   </rect>
+  </property>
+  <layout class="QGridLayout" name="layoutMain" rowstretch="3,1" columnstretch="2,0">
+   <property name="leftMargin">
+    <number>0</number>
+   </property>
+   <property name="topMargin">
+    <number>10</number>
+   </property>
+   <property name="rightMargin">
+    <number>0</number>
+   </property>
+   <property name="bottomMargin">
+    <number>0</number>
+   </property>
+   <item row="0" column="0">
+    <widget class="QTabWidget" name="tabPlots">
+     <property name="currentIndex">
+      <number>0</number>
+     </property>
+     <widget class="QWidget" name="tabPageSpectrum">
+      <attribute name="title">
+       <string>Spektrum</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="layoutSpectrum">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="SpectrumPlot" name="spectrumPlot" native="true"/>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="tabPagePsiDelta">
+      <attribute name="title">
+       <string>Ψ / Δ</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="layoutPsiDelta">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="SpectralPairPlot" name="psiDeltaPlot" native="true"/>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="tabPageNk">
+      <attribute name="title">
+       <string>n / k</string>
+      </attribute>
+      <layout class="QVBoxLayout" name="layoutNk">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="SpectralPairPlot" name="nkPlot" native="true"/>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item row="1" column="0">
+    <widget class="QTableWidget" name="tableScans">
+     <property name="minimumSize">
+      <size>
+       <width>0</width>
+       <height>110</height>
+      </size>
+     </property>
+     <property name="editTriggers">
+      <set>QAbstractItemView::EditTrigger::NoEditTriggers</set>
+     </property>
+     <property name="selectionMode">
+      <enum>QAbstractItemView::SelectionMode::SingleSelection</enum>
+     </property>
+     <property name="selectionBehavior">
+      <enum>QAbstractItemView::SelectionBehavior::SelectRows</enum>
+     </property>
+     <property name="toolTip">
+      <string>Abgeschlossene Analysator-Scans (eine Zeile je Einfallswinkel). Auswahl zeigt den Scan in den Spektren.</string>
+     </property>
+     <attribute name="verticalHeaderVisible">
+      <bool>false</bool>
+     </attribute>
+     <column/>
+     <column/>
+     <column/>
+     <column/>
+     <column/>
+     <column/>
+    </widget>
+   </item>
+   <item row="0" column="1" rowspan="2">
+    <widget class="QScrollArea" name="scrollSide">
+     <property name="sizePolicy">
+      <sizepolicy hsizetype="Minimum" vsizetype="Expanding">
+       <horstretch>0</horstretch>
+       <verstretch>0</verstretch>
+      </sizepolicy>
+     </property>
+     <property name="minimumSize">
+      <size>
+       <width>310</width>
+       <height>0</height>
+      </size>
+     </property>
+     <property name="frameShape">
+      <enum>QFrame::Shape::NoFrame</enum>
+     </property>
+     <property name="verticalScrollBarPolicy">
+      <enum>Qt::ScrollBarPolicy::ScrollBarAsNeeded</enum>
+     </property>
+     <property name="horizontalScrollBarPolicy">
+      <enum>Qt::ScrollBarPolicy::ScrollBarAlwaysOff</enum>
+     </property>
+     <property name="widgetResizable">
+      <bool>true</bool>
+     </property>
+     <widget class="QWidget" name="contentSide">
+      <property name="geometry">
+       <rect>
+        <x>0</x>
+        <y>0</y>
+        <width>310</width>
+        <height>1600</height>
+       </rect>
+      </property>
+      <layout class="QVBoxLayout" name="layoutSide">
+       <property name="leftMargin">
+        <number>0</number>
+       </property>
+       <property name="topMargin">
+        <number>0</number>
+       </property>
+       <property name="rightMargin">
+        <number>0</number>
+       </property>
+       <property name="bottomMargin">
+        <number>0</number>
+       </property>
+       <item>
+        <widget class="QGroupBox" name="groupSpectrometer">
+         <property name="title">
+          <string>Spektrometer</string>
+         </property>
+         <layout class="QGridLayout" name="layoutSpectrometer">
+          <item row="0" column="0">
+           <widget class="QComboBox" name="comboDevice">
+            <property name="sizePolicy">
+             <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+              <horstretch>0</horstretch>
+              <verstretch>0</verstretch>
+             </sizepolicy>
+            </property>
+            <property name="toolTip">
+             <string>Gefundene Avantes-Spektrometer (Seriennummer)</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QPushButton" name="buttonRefreshDevices">
+            <property name="text">
+             <string>Suchen</string>
+            </property>
+            <property name="toolTip">
+             <string>Nach angeschlossenen Spektrometern suchen</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QPushButton" name="buttonConnect">
+            <property name="text">
+             <string>Verbinden</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QPushButton" name="buttonDisconnect">
+            <property name="text">
+             <string>Trennen</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0" colspan="2">
+           <layout class="QHBoxLayout" name="layoutDeviceInfo">
+            <item>
+             <widget class="QLabel" name="labelDeviceInfo">
+              <property name="text">
+               <string>Gerät:</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="ElidedLabel" name="valueDeviceInfo">
+              <property name="text">
+               <string>—</string>
+              </property>
+              <property name="sizePolicy">
+               <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+                <horstretch>0</horstretch>
+                <verstretch>0</verstretch>
+               </sizepolicy>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="groupAcquisition">
+         <property name="title">
+          <string>Aufnahme</string>
+         </property>
+         <layout class="QFormLayout" name="layoutAcquisition">
+          <item row="0" column="0">
+           <widget class="QLabel" name="labelIntegration">
+            <property name="text">
+             <string>Integrationszeit:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QDoubleSpinBox" name="spinIntegration">
+            <property name="minimum">
+             <double>0.01</double>
+            </property>
+            <property name="maximum">
+             <double>59000.0</double>
+            </property>
+            <property name="value">
+             <double>10.0</double>
+            </property>
+            <property name="decimals">
+             <number>3</number>
+            </property>
+            <property name="singleStep">
+             <double>1.0</double>
+            </property>
+            <property name="suffix">
+             <string> ms</string>
+            </property>
+            <property name="toolTip">
+             <string>Integrationszeit pro Einzelscan</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="labelAverages">
+            <property name="text">
+             <string>Mittelungen:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QSpinBox" name="spinAverages">
+            <property name="minimum">
+             <number>1</number>
+            </property>
+            <property name="maximum">
+             <number>10000</number>
+            </property>
+            <property name="value">
+             <number>1</number>
+            </property>
+            <property name="toolTip">
+             <string>Anzahl Einzelscans, die das Spektrometer mittelt</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="labelPeak">
+            <property name="text">
+             <string>Maximum:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QLabel" name="valuePeak">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0" colspan="2">
+           <widget class="QCheckBox" name="checkAutoAtAnalyser">
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Bei hellster Analysatorstellung</string>
+            </property>
+            <property name="toolTip">
+             <string>Vor der Suche den Analysator auf die hellste Stellung fahren, damit der Scan nirgends übersteuert</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonAutoIntegration">
+            <property name="text">
+             <string>Auto-Integration</string>
+            </property>
+            <property name="toolTip">
+             <string>Integrationszeit so einstellen, dass das Maximum im Auswertebereich den Zielpegel erreicht</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0" colspan="2">
+           <widget class="QCheckBox" name="checkLive">
+            <property name="text">
+             <string>Live-Spektrum</string>
+            </property>
+            <property name="toolTip">
+             <string>Spektren fortlaufend aufnehmen und anzeigen</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="groupDark">
+         <property name="title">
+          <string>Dunkelspektrum</string>
+         </property>
+         <layout class="QFormLayout" name="layoutDark">
+          <item row="0" column="0">
+           <widget class="QLabel" name="labelLightPort">
+            <property name="text">
+             <string>Lichtschalter:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QComboBox" name="comboLightPort">
+            <property name="toolTip">
+             <string>Digitalausgang des Spektrometers, der die LED (oder einen Shutter) schaltet. Ohne Ausgang wird das Dunkelspektrum von Hand aufgenommen.</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0" colspan="2">
+           <widget class="QCheckBox" name="checkLightOffHigh">
+            <property name="text">
+             <string>Licht aus bei High-Pegel</string>
+            </property>
+            <property name="toolTip">
+             <string>Angehakt: High am Ausgang schaltet das Licht aus; sonst Low</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0" colspan="2">
+           <widget class="QCheckBox" name="checkAutoDark">
+            <property name="checked">
+             <bool>true</bool>
+            </property>
+            <property name="text">
+             <string>Automatisch erneuern</string>
+            </property>
+            <property name="toolTip">
+             <string>Dunkelspektrum im Intervall und nach jeder Änderung der Aufnahme automatisch neu aufnehmen (braucht den Lichtschalter)</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="labelAutoDarkInterval">
+            <property name="text">
+             <string>Intervall:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QDoubleSpinBox" name="spinAutoDarkInterval">
+            <property name="minimum">
+             <double>0.5</double>
+            </property>
+            <property name="maximum">
+             <double>240.0</double>
+            </property>
+            <property name="value">
+             <double>10.0</double>
+            </property>
+            <property name="decimals">
+             <number>1</number>
+            </property>
+            <property name="singleStep">
+             <double>1.0</double>
+            </property>
+            <property name="suffix">
+             <string> min</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0">
+           <widget class="QLabel" name="labelDarkStatus">
+            <property name="text">
+             <string>Status:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1">
+           <widget class="ElidedLabel" name="valueDarkStatus">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonTakeDark">
+            <property name="text">
+             <string>Dunkelspektrum aufnehmen</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="groupGeometry">
+         <property name="title">
+          <string>Geometrie</string>
+         </property>
+         <layout class="QFormLayout" name="layoutGeometry">
+          <item row="0" column="0">
+           <widget class="QLabel" name="labelPolariser">
+            <property name="text">
+             <string>Polarisator P:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QDoubleSpinBox" name="spinPolariser">
+            <property name="minimum">
+             <double>-90.0</double>
+            </property>
+            <property name="maximum">
+             <double>90.0</double>
+            </property>
+            <property name="value">
+             <double>45.0</double>
+            </property>
+            <property name="decimals">
+             <number>2</number>
+            </property>
+            <property name="singleStep">
+             <double>0.5</double>
+            </property>
+            <property name="suffix">
+             <string> °</string>
+            </property>
+            <property name="toolTip">
+             <string>Fester Polarisator-Azimut relativ zur Einfallsebene (nicht 0° oder 90°)</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="labelAnalyserOffset">
+            <property name="text">
+             <string>Analysator-Offset:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QDoubleSpinBox" name="spinAnalyserOffset">
+            <property name="minimum">
+             <double>0.0</double>
+            </property>
+            <property name="maximum">
+             <double>360.0</double>
+            </property>
+            <property name="value">
+             <double>135.0</double>
+            </property>
+            <property name="decimals">
+             <number>2</number>
+            </property>
+            <property name="singleStep">
+             <double>0.5</double>
+            </property>
+            <property name="suffix">
+             <string> °</string>
+            </property>
+            <property name="toolTip">
+             <string>Analysator-Azimut bei KDC101-Stellung 0 (Standard: P + 90°, gekreuzt im Geradeausstrahl)</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="labelAmbientIndex">
+            <property name="text">
+             <string>n Umgebung:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QDoubleSpinBox" name="spinAmbientIndex">
+            <property name="minimum">
+             <double>1.0</double>
+            </property>
+            <property name="maximum">
+             <double>3.0</double>
+            </property>
+            <property name="value">
+             <double>1.0</double>
+            </property>
+            <property name="decimals">
+             <number>4</number>
+            </property>
+            <property name="singleStep">
+             <double>0.001</double>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="labelAoi">
+            <property name="text">
+             <string>Einfallswinkel:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QDoubleSpinBox" name="spinAoi">
+            <property name="minimum">
+             <double>0.0</double>
+            </property>
+            <property name="maximum">
+             <double>89.9</double>
+            </property>
+            <property name="value">
+             <double>70.0</double>
+            </property>
+            <property name="decimals">
+             <number>2</number>
+            </property>
+            <property name="singleStep">
+             <double>0.5</double>
+            </property>
+            <property name="suffix">
+             <string> °</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0" colspan="2">
+           <widget class="QCheckBox" name="checkAoiFromEncoder">
+            <property name="text">
+             <string>Vom Probenencoder</string>
+            </property>
+            <property name="toolTip">
+             <string>Einfallswinkel aus dem Probenwinkel relativ zum AOI-Nullpunkt übernehmen</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0">
+           <widget class="QLabel" name="labelLiveAoi">
+            <property name="text">
+             <string>AOI live:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="1">
+           <widget class="QLabel" name="valueLiveAoi">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="6" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonSetAoiZero">
+            <property name="text">
+             <string>AOI-Nullpunkt setzen</string>
+            </property>
+            <property name="toolTip">
+             <string>Aktuellen Probenwinkel als senkrechten Einfall (0°) übernehmen</string>
+            </property>
+           </widget>
+          </item>
+          <item row="7" column="0">
+           <widget class="QLabel" name="labelKdcPosition">
+            <property name="text">
+             <string>Analysator:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="7" column="1">
+           <widget class="QLabel" name="valueKdcPosition">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="groupScan">
+         <property name="title">
+          <string>Analysator-Scan</string>
+         </property>
+         <layout class="QFormLayout" name="layoutScan">
+          <item row="0" column="0">
+           <widget class="QLabel" name="labelScanStart">
+            <property name="text">
+             <string>Start:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QDoubleSpinBox" name="spinScanStart">
+            <property name="minimum">
+             <double>-360.0</double>
+            </property>
+            <property name="maximum">
+             <double>360.0</double>
+            </property>
+            <property name="value">
+             <double>0.0</double>
+            </property>
+            <property name="decimals">
+             <number>1</number>
+            </property>
+            <property name="singleStep">
+             <double>5.0</double>
+            </property>
+            <property name="suffix">
+             <string> °</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="labelScanEnd">
+            <property name="text">
+             <string>Ende:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QDoubleSpinBox" name="spinScanEnd">
+            <property name="minimum">
+             <double>-360.0</double>
+            </property>
+            <property name="maximum">
+             <double>720.0</double>
+            </property>
+            <property name="value">
+             <double>170.0</double>
+            </property>
+            <property name="decimals">
+             <number>1</number>
+            </property>
+            <property name="singleStep">
+             <double>5.0</double>
+            </property>
+            <property name="suffix">
+             <string> °</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="labelScanStep">
+            <property name="text">
+             <string>Schritt:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QDoubleSpinBox" name="spinScanStep">
+            <property name="minimum">
+             <double>0.5</double>
+            </property>
+            <property name="maximum">
+             <double>90.0</double>
+            </property>
+            <property name="value">
+             <double>10.0</double>
+            </property>
+            <property name="decimals">
+             <number>1</number>
+            </property>
+            <property name="singleStep">
+             <double>1.0</double>
+            </property>
+            <property name="suffix">
+             <string> °</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="labelSettleMs">
+            <property name="text">
+             <string>Wartezeit:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QSpinBox" name="spinSettleMs">
+            <property name="minimum">
+             <number>0</number>
+            </property>
+            <property name="maximum">
+             <number>10000</number>
+            </property>
+            <property name="value">
+             <number>200</number>
+            </property>
+            <property name="singleStep">
+             <number>50</number>
+            </property>
+            <property name="suffix">
+             <string> ms</string>
+            </property>
+            <property name="toolTip">
+             <string>Wartezeit nach jeder Analysatorbewegung vor der Aufnahme</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0">
+           <widget class="QLabel" name="labelScanProgress">
+            <property name="text">
+             <string>Fortschritt:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1">
+           <widget class="QLabel" name="valueScanProgress">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonStartScan">
+            <property name="text">
+             <string>Scan starten</string>
+            </property>
+           </widget>
+          </item>
+          <item row="6" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonAbortScan">
+            <property name="text">
+             <string>Abbrechen</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="groupEvaluation">
+         <property name="title">
+          <string>Auswertung</string>
+         </property>
+         <layout class="QFormLayout" name="layoutEvaluation">
+          <item row="0" column="0">
+           <widget class="QLabel" name="labelBand">
+            <property name="text">
+             <string>Bereich (nm):</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QWidget" name="containerBand" native="true">
+            <layout class="QHBoxLayout" name="layoutContainerBand">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinBandMin">
+               <property name="minimum">
+                <double>150.0</double>
+               </property>
+               <property name="maximum">
+                <double>1500.0</double>
+               </property>
+               <property name="value">
+                <double>420.0</double>
+               </property>
+               <property name="decimals">
+                <number>0</number>
+               </property>
+               <property name="singleStep">
+                <double>10.0</double>
+               </property>
+               <property name="toolTip">
+                <string>Untere Grenze des Auswertebereichs (auch für die Auto-Integration)</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinBandMax">
+               <property name="minimum">
+                <double>150.0</double>
+               </property>
+               <property name="maximum">
+                <double>1500.0</double>
+               </property>
+               <property name="value">
+                <double>750.0</double>
+               </property>
+               <property name="decimals">
+                <number>0</number>
+               </property>
+               <property name="singleStep">
+                <double>10.0</double>
+               </property>
+               <property name="toolTip">
+                <string>Obere Grenze des Auswertebereichs</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="labelBinning">
+            <property name="text">
+             <string>Binning:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QSpinBox" name="spinBinning">
+            <property name="minimum">
+             <number>1</number>
+            </property>
+            <property name="maximum">
+             <number>64</number>
+            </property>
+            <property name="value">
+             <number>4</number>
+            </property>
+            <property name="suffix">
+             <string> px</string>
+            </property>
+            <property name="toolTip">
+             <string>Benachbarte Pixel mitteln (weniger Rauschen, geringere Auflösung)</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="labelModulation">
+            <property name="text">
+             <string>Modulation:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QLabel" name="valueModulation">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonDeleteSelected">
+            <property name="text">
+             <string>Auswahl löschen</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonDeleteLast">
+            <property name="text">
+             <string>Letzten löschen</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonClear">
+            <property name="text">
+             <string>Alle löschen</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="groupModel">
+         <property name="title">
+          <string>Schichtmodell (Cauchy)</string>
+         </property>
+         <layout class="QFormLayout" name="layoutModel">
+          <item row="0" column="0">
+           <widget class="QLabel" name="labelSubstrate">
+            <property name="text">
+             <string>Substrat:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QComboBox" name="comboSubstrate"/>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="labelSubstrateN">
+            <property name="text">
+             <string>n Substrat:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QDoubleSpinBox" name="spinSubstrateN">
+            <property name="minimum">
+             <double>1.0</double>
+            </property>
+            <property name="maximum">
+             <double>6.0</double>
+            </property>
+            <property name="value">
+             <double>3.88</double>
+            </property>
+            <property name="decimals">
+             <number>3</number>
+            </property>
+            <property name="singleStep">
+             <double>0.01</double>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="labelSubstrateK">
+            <property name="text">
+             <string>k Substrat:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QDoubleSpinBox" name="spinSubstrateK">
+            <property name="minimum">
+             <double>0.0</double>
+            </property>
+            <property name="maximum">
+             <double>5.0</double>
+            </property>
+            <property name="value">
+             <double>0.02</double>
+            </property>
+            <property name="decimals">
+             <number>3</number>
+            </property>
+            <property name="singleStep">
+             <double>0.01</double>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonLoadSubstrate">
+            <property name="text">
+             <string>Materialdatei laden…</string>
+            </property>
+            <property name="toolTip">
+             <string>Textdatei mit Zeilen „Wellenlänge (nm), n, k“</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="0" colspan="2">
+           <widget class="ElidedLabel" name="valueSubstrateFile">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="0">
+           <widget class="QLabel" name="labelDRange">
+            <property name="text">
+             <string>Dicke (nm):</string>
+            </property>
+           </widget>
+          </item>
+          <item row="5" column="1">
+           <widget class="QWidget" name="containerDRange" native="true">
+            <layout class="QHBoxLayout" name="layoutContainerDRange">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinDMin">
+               <property name="minimum">
+                <double>0.0</double>
+               </property>
+               <property name="maximum">
+                <double>10000.0</double>
+               </property>
+               <property name="value">
+                <double>0.0</double>
+               </property>
+               <property name="decimals">
+                <number>0</number>
+               </property>
+               <property name="singleStep">
+                <double>10.0</double>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinDMax">
+               <property name="minimum">
+                <double>1.0</double>
+               </property>
+               <property name="maximum">
+                <double>10000.0</double>
+               </property>
+               <property name="value">
+                <double>1000.0</double>
+               </property>
+               <property name="decimals">
+                <number>0</number>
+               </property>
+               <property name="singleStep">
+                <double>10.0</double>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item row="6" column="0">
+           <widget class="QLabel" name="labelARange">
+            <property name="text">
+             <string>A:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="6" column="1">
+           <widget class="QWidget" name="containerARange" native="true">
+            <layout class="QHBoxLayout" name="layoutContainerARange">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinAMin">
+               <property name="minimum">
+                <double>1.0</double>
+               </property>
+               <property name="maximum">
+                <double>4.0</double>
+               </property>
+               <property name="value">
+                <double>1.3</double>
+               </property>
+               <property name="decimals">
+                <number>3</number>
+               </property>
+               <property name="singleStep">
+                <double>0.01</double>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinAMax">
+               <property name="minimum">
+                <double>1.0</double>
+               </property>
+               <property name="maximum">
+                <double>4.0</double>
+               </property>
+               <property name="value">
+                <double>2.0</double>
+               </property>
+               <property name="decimals">
+                <number>3</number>
+               </property>
+               <property name="singleStep">
+                <double>0.01</double>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item row="7" column="0">
+           <widget class="QLabel" name="labelBRange">
+            <property name="text">
+             <string>B (µm²):</string>
+            </property>
+           </widget>
+          </item>
+          <item row="7" column="1">
+           <widget class="QWidget" name="containerBRange" native="true">
+            <layout class="QHBoxLayout" name="layoutContainerBRange">
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinBMin">
+               <property name="minimum">
+                <double>0.0</double>
+               </property>
+               <property name="maximum">
+                <double>0.5</double>
+               </property>
+               <property name="value">
+                <double>0.0</double>
+               </property>
+               <property name="decimals">
+                <number>4</number>
+               </property>
+               <property name="singleStep">
+                <double>0.001</double>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QDoubleSpinBox" name="spinBMax">
+               <property name="minimum">
+                <double>0.0</double>
+               </property>
+               <property name="maximum">
+                <double>0.5</double>
+               </property>
+               <property name="value">
+                <double>0.02</double>
+               </property>
+               <property name="decimals">
+                <number>4</number>
+               </property>
+               <property name="singleStep">
+                <double>0.001</double>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item row="8" column="0" colspan="2">
+           <widget class="QPushButton" name="buttonFitModel">
+            <property name="text">
+             <string>Modell fitten</string>
+            </property>
+            <property name="toolTip">
+             <string>Dicke und Cauchy-Parameter einer transparenten Schicht an alle Scans fitten</string>
+            </property>
+           </widget>
+          </item>
+          <item row="9" column="0">
+           <widget class="QLabel" name="labelThickness">
+            <property name="text">
+             <string>Dicke:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="9" column="1">
+           <widget class="QLabel" name="valueThickness">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="10" column="0">
+           <widget class="QLabel" name="labelCauchyA">
+            <property name="text">
+             <string>A:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="10" column="1">
+           <widget class="QLabel" name="valueCauchyA">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="11" column="0">
+           <widget class="QLabel" name="labelCauchyB">
+            <property name="text">
+             <string>B:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="11" column="1">
+           <widget class="QLabel" name="valueCauchyB">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+          <item row="12" column="0">
+           <widget class="QLabel" name="labelMse">
+            <property name="text">
+             <string>RMS-Abweichung:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="12" column="1">
+           <widget class="QLabel" name="valueMse">
+            <property name="text">
+             <string>—</string>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </widget>
+       </item>
+       <item>
+        <spacer name="spacerSide">
+         <property name="orientation">
+          <enum>Qt::Orientation::Vertical</enum>
+         </property>
+         <property name="sizeHint">
+          <size>
+           <width>20</width>
+           <height>0</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ElidedLabel</class>
+   <extends>QLabel</extends>
+   <header>polarisation_ui.ui.widgets.elided_label</header>
+  </customwidget>
+  <customwidget>
+   <class>SpectrumPlot</class>
+   <extends>QWidget</extends>
+   <header>polarisation_ui.ui.widgets.spectrum_plot</header>
+  </customwidget>
+  <customwidget>
+   <class>SpectralPairPlot</class>
+   <extends>QWidget</extends>
+   <header>polarisation_ui.ui.widgets.spectral_pair_plot</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>
