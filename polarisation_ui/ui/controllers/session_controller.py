@@ -16,6 +16,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal, Slot
 
+from polarisation_ui.core.exceptions import JournalExportError
 from polarisation_ui.core.models import AcquisitionSettings
 from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.infrastructure.logging import Debug
@@ -195,9 +196,16 @@ class SessionController(QObject):
             except OSError as exc:
                 Debug.warning(f"Could not delete orphan {session_dir}: {exc}")
 
-    def export_orphan(self, session_dir: Path, target: Path) -> int:
-        """Export an orphaned journal to ``target`` and mark it finalized; returns the rows."""
-        rows = SessionJournal.export_orphan(session_dir, target)
+    def export_orphan(self, session_dir: Path, target: Path) -> int | None:
+        """Export an orphaned journal to ``target`` and mark it finalized.
+
+        Returns the rows, or None when the export failed (the journal stays an orphan).
+        """
+        try:
+            rows = SessionJournal.export_orphan(session_dir, target)
+        except JournalExportError as exc:
+            self._status.error(self._m("export_failed", path=target, error=exc))
+            return None
         self._status.success(self._m("orphan_exported", rows=rows, path=target))
         return rows
 
@@ -206,9 +214,16 @@ class SessionController(QObject):
         journal = self._data.current_journal
         return journal if journal is not None and journal.row_count > 0 else None
 
-    def export_partial(self, journal: SessionJournal, target: Path) -> int:
-        """Export the partial data of ``journal`` to ``target``; returns the rows."""
-        rows = journal.export_to_csv(target, finalize=True)
+    def export_partial(self, journal: SessionJournal, target: Path) -> int | None:
+        """Export the partial data of ``journal`` to ``target``.
+
+        Returns the rows, or None when the export failed (the journal stays recoverable).
+        """
+        try:
+            rows = journal.export_to_csv(target, finalize=True)
+        except JournalExportError as exc:
+            self._status.error(self._m("export_failed", path=target, error=exc))
+            return None
         self._status.success(self._m("partial_exported", rows=rows, path=target))
         return rows
 

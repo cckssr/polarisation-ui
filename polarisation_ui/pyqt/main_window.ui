@@ -65,6 +65,7 @@
    <addaction name="actionToggleEventLog"/>
    <addaction name="actionFullScreen"/>
    <addaction name="separator"/>
+   <addaction name="actionGuide"/>
    <addaction name="actionSwitchProfile"/>
   </widget>
   <widget class="QDockWidget" name="dockControls">
@@ -223,6 +224,9 @@
           <number>4</number>
          </property>
          <item>
+          <widget class="GuidePanel" name="guidePanel"/>
+         </item>
+         <item>
           <widget class="ReadoutPanel" name="readoutPanel"/>
          </item>
          <item>
@@ -374,6 +378,17 @@
     <string>F11</string>
    </property>
   </action>
+  <action name="actionGuide">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>Anleitung</string>
+   </property>
+   <property name="toolTip">
+    <string>Schritt-für-Schritt-Anleitung oben in der rechten Spalte ein- oder ausblenden; die Bedienelemente des aktuellen Schritts werden farbig hervorgehoben</string>
+   </property>
+  </action>
   <action name="actionSwitchProfile">
    <property name="text">
     <string>Profil wechseln</string>
@@ -406,6 +421,12 @@
    <class>DetectorPanel</class>
    <extends>QGroupBox</extends>
    <header>polarisation_ui.ui.widgets.panels.detector_panel</header>
+   <container>1</container>
+  </customwidget>
+  <customwidget>
+   <class>GuidePanel</class>
+   <extends>QGroupBox</extends>
+   <header>polarisation_ui.ui.widgets.panels.guide_panel</header>
    <container>1</container>
   </customwidget>
   <customwidget>

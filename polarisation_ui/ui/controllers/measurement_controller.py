@@ -38,6 +38,7 @@ class MeasurementController(QObject):
     suffix_changed = Signal(str)
     prefix_locked_changed = Signal(bool)  # group + team are frozen after the first save
     acq_settings_replaced = Signal(object)  # AcquisitionSettings set by a dialog or a restore
+    saved = Signal(str)  # path of a completed export
     persist_requested = Signal()
 
     def __init__(
@@ -145,7 +146,10 @@ class MeasurementController(QObject):
     # ---- start / stop / reset ------------------------------------------------------------
     @Slot()
     def start(self) -> bool:
-        """Start a measurement session."""
+        """Start a measurement session (not while a dark-current tare covers the detector)."""
+        if self._data.dark_tare_running:
+            self._status.warning(self._m("start_during_dark_tare"))
+            return False
         if self._data.start_measurement():
             self._status.success(self._m("started"))
             Debug.info("Measurement session started")
@@ -179,7 +183,8 @@ class MeasurementController(QObject):
         """Dropbox folder name for the current group and team."""
         tk = self._cfg.get("save.tk_designation", "TKXX")
         subterm = sanitize_subterm_for_folder(self._team) if self._team else ""
-        return create_dropbox_foldername(self._group, tk, subterm)
+        weekdays = self._cfg.get("save.weekday_names")  # German, independent of the locale
+        return create_dropbox_foldername(self._group, tk, subterm, weekday_names=weekdays)
 
     def file_stem(self, hint: str, tokens: list[str]) -> str:
         """File name stem (no extension) for an export with ``hint`` and ``tokens``."""
@@ -197,25 +202,43 @@ class MeasurementController(QObject):
 
     # ---- save ----------------------------------------------------------------------------
     def default_save_path(self, export: TabExport) -> Path:
-        """Proposed target in the group's Dropbox folder below the home directory (created)."""
+        """Proposed target in the group's Dropbox folder below the home directory (created).
+
+        Falls back to the home directory when the folder cannot be created.
+        """
         default_dir = Path.home() / self.folder_name()
-        default_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            default_dir.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            Debug.warning(f"Could not create the save folder {default_dir}: {exc}")
+            default_dir = Path.home()
         return default_dir / f"{self.file_stem(export.filename_hint, export.filename_tokens)}.csv"
 
-    def save_export(self, path: Path, export: TabExport) -> None:
-        """Write ``export`` (CSV + metadata JSON) to ``path`` and lock the group/team prefix."""
+    def save_export(self, path: Path, export: TabExport) -> bool:
+        """Write ``export`` (CSV + metadata JSON) to ``path`` and lock the group/team prefix.
+
+        Returns False (and reports the error) when the files cannot be written; the points
+        then count as unsaved.
+        """
         profile = self._detector.calibration_profile
-        save_tab_export(
-            path,
-            export,
-            group_letter=self._group,
-            suffix=self._suffix,
-            power_cal_meta=profile.to_save_metadata() if profile is not None else {},
-            saved_at=datetime.now(),
-            active_detector=DETECTOR_PM400 if self._data.is_pm400_active else DETECTOR_PDTIA,
-        )
+        try:
+            save_tab_export(
+                path,
+                export,
+                group_letter=self._group,
+                suffix=self._suffix,
+                power_cal_meta=profile.to_save_metadata() if profile is not None else {},
+                saved_at=datetime.now(),
+                active_detector=DETECTOR_PM400 if self._data.is_pm400_active else DETECTOR_PDTIA,
+            )
+        except OSError as exc:
+            Debug.error(f"Saving {path} failed: {exc}")
+            self._status.error(self._cfg.message("save.failed", path=path, error=exc))
+            return False
         self._status.success(self._cfg.message("save.saved", count=len(export.rows), path=path))
+        self.saved.emit(str(path))
         if not self._prefix_locked:
             self._prefix_locked = True
             self.prefix_locked_changed.emit(True)
             Debug.info("Group/team prefix locked after first save")
+        return True

@@ -13,6 +13,7 @@ Architecture:
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any
@@ -36,6 +37,10 @@ from polarisation_ui.infrastructure.devices.dual_encoder import (
     DualEncoderArduino,
     EncoderID,
 )
+
+# Two uptime reads of one firmware run agree on its boot time to within the serial
+# round trip; a later boot time means the firmware restarted in between.
+_BOOT_TIME_TOLERANCE_S = 2.0
 
 
 class DeviceState(Enum):
@@ -89,6 +94,11 @@ class GoniometerDeviceManager:
         # Last-known CONF:ADC:* / CONF:PDTIA:* state — reapplied after reconnect
         self._desired_state: DesiredState = DesiredState()
 
+        # Firmware boot time (host monotonic s) of the current link, and whether the last
+        # reconnect found a firmware that had restarted (encoder zero lost).
+        self._boot_time_s: float | None = None
+        self.firmware_restarted = False
+
         Debug.info(f"Device manager initialized (mock={use_mock})")
 
     # ==================== Port Discovery ====================
@@ -131,6 +141,7 @@ class GoniometerDeviceManager:
                 self._encoder_status = DeviceStatus(
                     state=DeviceState.CONNECTED, port=port, baudrate=baudrate
                 )
+                self._boot_time_s = self._read_boot_time()
                 Debug.info("Encoder Arduino connected successfully")
                 return True
 
@@ -161,11 +172,34 @@ class GoniometerDeviceManager:
             Debug.warning("Cannot reconnect: no previous port stored")
             return False
         Debug.info(f"Reconnecting to {port} at {baudrate} baud...")
+        booted_before = self._boot_time_s
         self.disconnect_encoders()
         success = self.connect_encoders(port=port, baudrate=baudrate)
         if success and self._encoder_device is not None:
+            self.firmware_restarted = self._restarted_since(booted_before)
+            if self.firmware_restarted:
+                Debug.warning("Firmware restarted during the reconnect: encoder zero lost")
             self._encoder_device.reapply_desired_state(self._desired_state)
         return success
+
+    def _read_boot_time(self) -> float | None:
+        """Host monotonic time (s) at which the firmware booted, from ``SYST:UPTIME?``."""
+        device = self._encoder_device
+        uptime_ms = device.query_uptime_ms() if device is not None else None
+        return None if uptime_ms is None else time.monotonic() - uptime_ms / 1000.0
+
+    def _restarted_since(self, booted_before: float | None) -> bool:
+        """Whether the firmware booted again since *booted_before*.
+
+        The encoder zero lives in firmware RAM only, so a restart (power loss, USB
+        replug, reset on port open) silently returns raw angles. An unreadable uptime
+        counts as a restart: the zero can then not be vouched for.
+        """
+        if booted_before is None:
+            return False
+        if self._boot_time_s is None:
+            return True
+        return self._boot_time_s - booted_before > _BOOT_TIME_TOLERANCE_S
 
     def set_desired_state(self, state: DesiredState) -> None:
         """Update the desired-state snapshot used on reconnect."""
@@ -396,17 +430,55 @@ class GoniometerDeviceManager:
             Debug.error(f"Error setting stream sources: {e}")
             return False
 
-    def get_pdtia_gain(self) -> int:
-        """Query current PDTIA gain stage (firmware-native 0-based); 0 if unavailable."""
+    def get_pdtia_gain(self) -> int | None:
+        """Query current PDTIA gain stage (firmware-native 0-based); None if unavailable.
+
+        None keeps a failed query apart from stage 0, which is a valid gain.
+        """
         device = self.get_encoder_device()
         if device is None:
-            return 0
+            return None
         try:
             result = device.adc.get_pdtia_gain()
-            return result.get("stage", 0) if result is not None else 0
         except Exception as e:
             Debug.error(f"Error querying PDTIA gain: {e}")
-            return 0
+            return None
+        return None if result is None else result["stage"]
+
+    def get_pdtia_id(self) -> str | None:
+        """The PD-TIA device id stored in the Arduino ("" for none).
+
+        None when no Arduino is connected, its firmware cannot store an id (< 2.2.0)
+        or the query failed.
+        """
+        device = self.get_encoder_device()
+        if device is None:
+            return None
+        try:
+            return device.adc.get_pdtia_id()
+        except Exception as e:
+            Debug.error(f"Error querying the PD-TIA id: {e}")
+            return None
+
+    def set_pdtia_id(self, device_id: str) -> bool:
+        """Store ``device_id`` in the Arduino's flash; True once the write is confirmed."""
+        device = self.get_encoder_device()
+        if device is None:
+            return False
+        try:
+            ok = device.adc.set_pdtia_id(device_id)
+        except Exception as e:
+            Debug.error(f"Error storing the PD-TIA id: {e}")
+            return False
+        if ok:
+            Debug.info(f"PD-TIA id {device_id} stored in the Arduino")
+        return ok
+
+    @property
+    def supports_pdtia_id(self) -> bool:
+        """True when the connected Arduino can store a PD-TIA device id."""
+        device = self.get_encoder_device()
+        return device is not None and device.adc.supports_pdtia_id
 
     def zero_both_encoders(self) -> bool:
         """Thin alias: zero both encoder stages."""

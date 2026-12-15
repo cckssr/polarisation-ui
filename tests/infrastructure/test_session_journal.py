@@ -98,6 +98,46 @@ class TestDataRows:
         assert float(rows[1][3]) == pytest.approx(800.0, abs=1e-4)
         assert rows[1][4] == ""  # not a gap
 
+    def test_gain_power_and_detector_are_journaled_and_exported(self, tmp_journal_base, tmp_path):
+        j = SessionJournal()
+        j.start()
+        j.append_frame(
+            Frame(
+                ts_ms=1,
+                sample_angle=1.0,
+                detector_angle=2.0,
+                intensity=0.5,
+                pdtia_gain=3,
+                power_W=2.5e-6,
+                detector="pdtia",
+            )
+        )
+        j.append_frame(
+            Frame(ts_ms=2, sample_angle=1.0, detector_angle=2.0, intensity=0.0, detector="pm400")
+        )
+        out = tmp_path / "out.csv"
+        j.export_to_csv(out, finalize=False)
+        with open(out, newline="") as f:
+            exported = list(csv.reader(f))
+        assert exported[1][4:] == ["3", "2.500000e-06", "pdtia"]
+        assert exported[2][4:] == ["", "", "pm400"]
+
+    def test_a_journal_of_the_old_five_column_format_still_exports(
+        self, tmp_journal_base, tmp_path
+    ):
+        session_dir = tmp_journal_base / "20260101T000000_000001"
+        session_dir.mkdir(parents=True)
+        (session_dir / "journal.csv").write_text(
+            "# firmware_version: 2.1.0\nts_ms,sample_angle,detector_angle,intensity,gap\n"
+            "1,1.0,2.0,0.5,\n2,,,,1\n",
+            encoding="utf-8",
+        )
+        out = tmp_path / "old.csv"
+        assert SessionJournal.export_orphan(session_dir, out) == 1
+        with open(out, newline="") as f:
+            exported = list(csv.reader(f))
+        assert exported[1] == ["1", "1.0", "2.0", "0.5", "", "", ""]
+
     def test_gap_marker_written(self, tmp_journal_base):
         j = SessionJournal()
         j.start()
@@ -177,7 +217,15 @@ class TestExport:
 
         with open(out, newline="") as f:
             exported = list(csv.reader(f))
-        assert exported[0] == ["ts_ms", "sample_angle", "detector_angle", "intensity"]
+        assert exported[0] == [
+            "ts_ms",
+            "sample_angle",
+            "detector_angle",
+            "intensity",
+            "pdtia_gain",
+            "power_W",
+            "detector",
+        ]
         assert len(exported) == 3  # header + 2 data rows
 
     def test_export_finalize_flag(self, tmp_journal_base, tmp_path):
@@ -262,6 +310,43 @@ class TestOrphanDetection:
         assert rows == 1
         assert (j.session_dir / "finalized").exists()
         assert out.exists()
+
+    def test_a_failed_orphan_export_keeps_the_orphan(self, tmp_journal_base, tmp_path):
+        from polarisation_ui.core.exceptions import JournalExportError
+
+        j = SessionJournal()
+        j.start()
+        j.append_frame(_make_frame(ts_ms=42))
+        j.close()
+
+        out = tmp_path / "missing_dir" / "recovered.csv"  # cannot be written
+        with pytest.raises(JournalExportError):
+            SessionJournal.export_orphan(j.session_dir, out)
+        assert not (j.session_dir / "finalized").exists()
+        assert SessionJournal.find_orphans() == [j.session_dir]
+
+    def test_a_failed_export_leaves_the_journal_recoverable(self, tmp_journal_base, tmp_path):
+        from polarisation_ui.core.exceptions import JournalExportError
+
+        j = SessionJournal()
+        j.start()
+        j.append_frame(_make_frame(ts_ms=42))
+        with pytest.raises(JournalExportError):
+            j.export_to_csv(tmp_path / "missing_dir" / "out.csv", finalize=True)
+        assert not (j.session_dir / "finalized").exists()
+
+    def test_an_unreadable_journal_removes_the_incomplete_output(self, tmp_journal_base, tmp_path):
+        from polarisation_ui.core.exceptions import JournalExportError
+
+        j = SessionJournal()
+        j.start()
+        j.append_frame(_make_frame(ts_ms=42))
+        j.close()
+        j.journal_path.write_bytes(b"\xff\xfe not utf-8 \xff")
+        out = tmp_path / "recovered.csv"
+        with pytest.raises(JournalExportError):
+            SessionJournal.export_orphan(j.session_dir, out)
+        assert not out.exists()
 
 
 # ── Crash simulation ──────────────────────────────────────────────────────────

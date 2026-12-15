@@ -232,6 +232,7 @@ class PowerCalibrationWindow(QDialog):
         super().__init__(parent)
         self.config = config or default_config()
         self._data_controller = data_controller
+        self._live_connected = False  # calibration_voltage_updated -> _on_live_voltage
         self._gain_tabs: dict[int, GainCalibrationTab] = {}
         self._live_voltage: float = 0.0
         self._live_pm400_power_W: float | None = None
@@ -253,7 +254,7 @@ class PowerCalibrationWindow(QDialog):
             self.ui.tabGains.addTab(tab, self._text("text_gain_tab", stage=stage))
             self._gain_tabs[stage] = tab
 
-        settings = AutoCalibrationConnectionSettings.load()
+        settings = AutoCalibrationConnectionSettings.load(on_error=Debug.warning)
         self._pm400_preferred = settings.pm400_visa_resource
         self.ui.spinAttenuation.setValue(settings.beamsplitter_attenuation_dB)
 
@@ -276,6 +277,7 @@ class PowerCalibrationWindow(QDialog):
         if self._data_controller is None:
             return
         self._data_controller.calibration_voltage_updated.connect(self._on_live_voltage)
+        self._live_connected = True
 
     @Slot(float)
     def _on_live_voltage(self, voltage: float) -> None:
@@ -432,11 +434,11 @@ class PowerCalibrationWindow(QDialog):
 
     def closeEvent(self, event: QCloseEvent) -> None:
         """Detach from DataController's live-voltage signal and disconnect the PM400."""
-        if self._data_controller is not None:
-            try:
-                self._data_controller.calibration_voltage_updated.disconnect(self._on_live_voltage)
-            except RuntimeError:
-                pass
+        # Close can run more than once (close() and the dialog's own close); disconnecting a
+        # second time makes PySide warn, so disconnect exactly once.
+        if self._data_controller is not None and self._live_connected:
+            self._data_controller.calibration_voltage_updated.disconnect(self._on_live_voltage)
+            self._live_connected = False
         self._pm_poll_timer.stop()
         if self._pm.is_connected() and not self._pm_shared:
             self._pm.disconnect()

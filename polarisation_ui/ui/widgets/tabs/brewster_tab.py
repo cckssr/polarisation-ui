@@ -53,6 +53,7 @@ class BrewsterTab(PlotTabBase):
         self._latest_frame: Frame | None = None
         self._peak_intensity: float = float("nan")
         self._peak_angle: float = float("nan")
+        self._scan_gain: int | None = None  # PD-TIA gain of the samples in the detector scan
         # Tracks which detector fed the live scan plot, so its axis label is
         # only touched on an actual change — see core.detector.
         self._detector_source: str = "pdtia"
@@ -105,7 +106,22 @@ class BrewsterTab(PlotTabBase):
             value = frame.power_W if frame.power_W is not None else float("nan")
         else:
             value = frame.intensity
+            self._restart_scan_on_gain_change(frame.pdtia_gain)
         self._ui.detectorPlot.update_data(frame.detector_angle, value)
+
+    def _restart_scan_on_gain_change(self, gain: int) -> None:
+        """Start the detector scan afresh when the PD-TIA gain changes during it.
+
+        The peak compares raw voltages, and the saved maximum takes the latest frame's
+        gain and conversion factor: samples of another gain stage would distort both.
+        """
+        if self._scan_gain is not None and gain != self._scan_gain:
+            if not self._ui.detectorPlot.is_empty():
+                self._ui.detectorPlot.clear()
+                self.status_message.emit(
+                    "warning", self.config.message("tabs.brewster_gain_changed")
+                )
+        self._scan_gain = gain
 
     def on_reset(self) -> None:
         """Clear both plots and the saved-points table."""

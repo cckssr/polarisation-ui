@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import math
+import os
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
@@ -52,14 +54,26 @@ class AutoCalibrationConnectionSettings:
     """ISO-8601 timestamp of the last successful ND-range scan, or "" if none yet."""
 
     def save(self, path: Path = _SETTINGS_PATH) -> None:
-        """Write these settings to *path* as JSON, creating parent directories as needed."""
+        """Write these settings to *path* as JSON, creating parent directories as needed.
+
+        Written to a temporary file and moved into place, so a crash mid-write never
+        leaves a truncated file behind.
+        """
         path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8") as fh:
+        tmp = path.with_name(path.name + ".tmp")
+        with tmp.open("w", encoding="utf-8") as fh:
             json.dump(asdict(self), fh, indent=2)
+        os.replace(tmp, path)
 
     @classmethod
-    def load(cls, path: Path = _SETTINGS_PATH) -> AutoCalibrationConnectionSettings:
-        """Load settings from *path*, or return defaults if the file doesn't exist."""
+    def load(
+        cls, path: Path = _SETTINGS_PATH, on_error: Callable[[str], None] | None = None
+    ) -> AutoCalibrationConnectionSettings:
+        """Load settings from *path*, or return defaults if the file doesn't exist.
+
+        An unreadable or malformed file also gives the defaults; *on_error* (e.g. a
+        logger) is told why, since the next save replaces the file.
+        """
         if not path.exists():
             return cls()
         try:
@@ -84,7 +98,11 @@ class AutoCalibrationConnectionSettings:
                 nd_power_dark_W=_opt_float("nd_power_dark_W"),
                 nd_calibrated_at=str(data.get("nd_calibrated_at", "")),
             )
-        except Exception:
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            if on_error is not None:
+                on_error(
+                    f"Calibration connection settings {path} unreadable, using defaults: {exc}"
+                )
             return cls()
 
 

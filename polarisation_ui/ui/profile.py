@@ -32,6 +32,7 @@ def profile_roots(window: MainWindow) -> dict[str, QObject]:
         "detector_stage_panel": ui.detectorStagePanel,
         "kdc_panel": ui.kdcPanel,
         "detector_panel": ui.detectorPanel,
+        "guide_panel": ui.guidePanel,
         "readout_panel": ui.readoutPanel,
         "measurement_panel": ui.measurementPanel,
         "save_panel": ui.savePanel,

@@ -374,7 +374,7 @@ class Ui_DetectorPanel(object):
         self.buttonDarkTare.setToolTip(
             QCoreApplication.translate(
                 "DetectorPanel",
-                "Detektor vollst\u00e4ndig abdecken, dann Dunkelstrom-Offset \u00fcber 2 s messen",
+                "Detektor vollst\u00e4ndig abdecken, dann den Dunkelstrom-Offset f\u00fcr alle vier Gainstufen nacheinander messen",
                 None,
             )
         )
@@ -385,7 +385,9 @@ class Ui_DetectorPanel(object):
         # if QT_CONFIG(tooltip)
         self.buttonDarkReset.setToolTip(
             QCoreApplication.translate(
-                "DetectorPanel", "Dunkelstrom-Offset auf 0 zur\u00fccksetzen", None
+                "DetectorPanel",
+                "Dunkelstrom-Offsets aller Gainstufen auf 0 zur\u00fccksetzen",
+                None,
             )
         )
         # endif // QT_CONFIG(tooltip)
@@ -395,7 +397,9 @@ class Ui_DetectorPanel(object):
         # if QT_CONFIG(tooltip)
         self.valueDarkOffset.setToolTip(
             QCoreApplication.translate(
-                "DetectorPanel", "Aktuell abgezogener Dunkelstrom-Offset in Millivolt", None
+                "DetectorPanel",
+                "Abgezogener Dunkelstrom-Offset der aktiven Gainstufe in Millivolt",
+                None,
             )
         )
         # endif // QT_CONFIG(tooltip)

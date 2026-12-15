@@ -5,15 +5,14 @@ Tabs query ``ModuleRegistry.get(id)`` so they can request actions on
 host-side peripherals (e.g. the Thorlabs KDC101 rotation stage).
 
 The protocol is intentionally minimal — add methods only when a real tab
-needs them, so the tab code does not have to change when the real driver
-replaces a stub.
+needs them.
 
 Usage::
 
-    from polarisation_ui.infrastructure.modules import ModuleRegistry, HostModule
-    from polarisation_ui.infrastructure.modules.kdc101_stub import Kdc101Stub
+    from polarisation_ui.infrastructure.modules import ModuleRegistry
+    from polarisation_ui.infrastructure.modules.kdc101_adapter import KDC101ModuleAdapter
 
-    ModuleRegistry.register(Kdc101Stub())
+    ModuleRegistry.register(KDC101ModuleAdapter(kdc))
 
     kdc = ModuleRegistry.get("kdc101")
     if kdc is not None and kdc.is_connected():

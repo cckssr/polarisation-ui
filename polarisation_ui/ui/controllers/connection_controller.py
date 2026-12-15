@@ -47,6 +47,8 @@ class ConnectionController(QObject):
     lost = Signal()
     ports_changed = Signal(list)  # list[str]
     zero_failed = Signal(str, str)  # dialog title, text
+    zeroed = Signal(str)  # "sample" or "detector": that encoder was zeroed successfully
+    zero_lost = Signal()  # the firmware restarted: both encoders must be zeroed again
     persist_requested = Signal()
 
     def __init__(
@@ -70,12 +72,15 @@ class ConnectionController(QObject):
         self._sensor_a_ok = True
         self._sensor_b_ok = True
 
-        data.intensity_updated.connect(self._on_intensity)
+        # the raw ADC voltage: the tared one is clipped at 0 V and says nothing about the rail
+        data.calibration_voltage_updated.connect(self._on_raw_voltage)
+        data.active_detector_changed.connect(self._on_active_detector)
         data.poll_rate_updated.connect(self._on_poll_rate)
         data.diagnostics_updated.connect(self._on_diagnostics)
         data.error_occurred.connect(self._on_data_error)
         data.retry_connecting.connect(self._on_retry)
         data.reconnect_succeeded.connect(self._on_reconnected)
+        data.encoder_zero_lost.connect(self._on_zero_lost)
         data.connection_lost.connect(self._on_lost)
 
     # ---- helpers -------------------------------------------------------------------------
@@ -189,11 +194,22 @@ class ConnectionController(QObject):
 
     # ---- data-controller link signals ----------------------------------------------------
     @Slot(float)
-    def _on_intensity(self, voltage: float) -> None:
-        """Flag ADC saturation on the detector row (only on a change, to avoid LED flicker)."""
+    def _on_raw_voltage(self, voltage: float) -> None:
+        """Flag ADC saturation on the detector row (only on a change, to avoid LED flicker).
+
+        While the PM400 is the active detector the PD-TIA is out of the beam: its voltage is
+        not judged.
+        """
         if voltage != voltage:  # NaN
             return
-        saturated = is_adc_saturated(voltage)
+        self._set_saturated(is_adc_saturated(voltage) and not self._data.is_pm400_active)
+
+    @Slot(str)
+    def _on_active_detector(self, _detector: str) -> None:
+        """A detector switch clears the flag; the next raw voltage sets it again if needed."""
+        self._set_saturated(False)
+
+    def _set_saturated(self, saturated: bool) -> None:
         if saturated != self._adc_saturated:
             self._adc_saturated = saturated
             if saturated:
@@ -264,6 +280,13 @@ class ConnectionController(QObject):
         Debug.info("Reconnect: status restored")
 
     @Slot()
+    def _on_zero_lost(self) -> None:
+        """The firmware restarted during the reconnect and forgot the encoder zero."""
+        self._status.warning(self._m("zero_lost"))
+        self.persist_requested.emit()  # the detector offset was reset with the zero
+        self.zero_lost.emit()
+
+    @Slot()
     def _on_lost(self) -> None:
         """Reconnect attempts exhausted: show the disconnected state."""
         self._reset()
@@ -279,6 +302,7 @@ class ConnectionController(QObject):
         if self.device_manager.zero_sample_encoder():
             self._status.success(self._m("zero_sample_ok"))
             Debug.info("Sample encoder zeroed")
+            self.zeroed.emit("sample")
             return True
         self._status.error(self._m("zero_sample_failed"))
         self.zero_failed.emit(self._m("zero_failed_title"), self._m("zero_sample_failed_text"))
@@ -300,6 +324,7 @@ class ConnectionController(QObject):
             self.persist_requested.emit()
             self._status.success(self._m(f"{key}_ok"))
             Debug.info(f"Detector encoder zeroed (offset={offset_deg:g}°)")
+            self.zeroed.emit("detector")
             return True
         self._status.error(self._m(f"{key}_failed"))
         self.zero_failed.emit(self._m("zero_failed_title"), self._m(f"{key}_failed_text"))

@@ -1,12 +1,10 @@
 """Main window of the Goniometer Polarisation UI.
 
-A thin shell around the Designer form ``main_window.ui``: toolbar, a left dock with the device
-panels, a right dock with the readout / measurement / save panels, a bottom dock with the event
-log and the experiment tabs in the central ``QTabWidget``. It builds the :class:`AppContext`
-(controllers), maps controller signals to panel setters and panel signals to controller slots,
-persists the window layout and opens the auxiliary windows. Device handling and business logic
-live in ``polarisation_ui/ui/controllers/``, widget-specific mapping in
-``polarisation_ui/ui/widgets/panels/``.
+A thin shell around the Designer form ``main_window.ui``: toolbar, docks (device panels left;
+student guide, readout, measurement and save right, see :mod:`polarisation_ui.ui.guide`; event
+log below), experiment tabs in the central ``QTabWidget``. It builds the :class:`AppContext`,
+wires controllers and panels, persists the layout and opens the auxiliary windows. Logic lives
+in ``ui/controllers/``, widget mapping in ``ui/widgets/panels/``.
 """
 
 from __future__ import annotations
@@ -27,13 +25,13 @@ from polarisation_ui.ui.common.dialogs import show_error
 from polarisation_ui.ui.common.session_prompts import SessionPrompts
 from polarisation_ui.ui.common.statusbar import StatusBarManager
 from polarisation_ui.ui.context import AppContext
-from polarisation_ui.ui.controllers.detector_controller import DARK_TARE_SAMPLES
 from polarisation_ui.ui.controllers.status import (
     ROW_ARDUINO,
     ROW_DETECTOR,
     ROW_DETECTOR_STAGE,
     ROW_SAMPLE,
 )
+from polarisation_ui.ui.guide import StudentGuide
 from polarisation_ui.ui.i18n import apply_strings
 from polarisation_ui.ui.profile import apply_profile, next_profile
 from polarisation_ui.ui.widgets.tab_host import TabHost
@@ -81,14 +79,9 @@ class MainWindow(QMainWindow):
         self.ui.setupUi(self)
         apply_strings(self, self.config.section("ui").get("main_window", {}))
         ui = self.ui
-        for panel in (
-            ui.arduinoPanel,
-            ui.kdcPanel,
-            ui.detectorPanel,
-            ui.readoutPanel,
-            ui.measurementPanel,
-            ui.savePanel,
-        ):
+        for panel in (ui.arduinoPanel, ui.kdcPanel, ui.detectorPanel, ui.guidePanel):
+            panel.apply_config(self.config)
+        for panel in (ui.readoutPanel, ui.measurementPanel, ui.savePanel):
             panel.apply_config(self.config)
         ui.sampleStagePanel.apply_config(self.config, "sample")
         ui.detectorStagePanel.apply_config(self.config, "detector")
@@ -123,6 +116,7 @@ class MainWindow(QMainWindow):
             self._restore_layout()
         apply_profile(self)  # after the restore: the profile wins over a saved layout
         self._sync_dock_actions()
+        self.guide = StudentGuide(self)  # after the profile: hidden controls are not pointed at
         self._connect_profile_switch()
         if persist:
             # Defer until the event loop runs so the window is shown before any modal dialog
@@ -287,7 +281,7 @@ class MainWindow(QMainWindow):
         det.active_detector_changed.connect(self._set_active_detector)
         det.profile_changed.connect(self._on_profile_changed)
         det.pdtia_id_changed.connect(panel.select_pdtia_id)
-        det.dark_tare_busy.connect(panel.set_dark_busy)
+        det.dark_tare_locked.connect(panel.set_dark_busy)
         det.dark_offset_changed.connect(panel.set_dark_offset)
         readout.gain_selected.connect(det.select_gain)
         readout.gain_auto_toggled.connect(det.set_gain_auto)
@@ -481,7 +475,11 @@ class MainWindow(QMainWindow):
         reply = QMessageBox.question(
             self,
             self._m("detector.dark_tare_title"),
-            self._m("detector.dark_tare_text", count=DARK_TARE_SAMPLES),
+            self._m(
+                "detector.dark_tare_text",
+                count=self.ctx.detector.dark_tare_settings.samples_per_stage,
+                seconds=self.ctx.detector.dark_tare_duration_s,
+            ),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
         )
         if reply == QMessageBox.StandardButton.Yes:
@@ -549,8 +547,8 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(
             self, self._m("save.dialog_title"), str(default), self._m("save.csv_filter")
         )
-        if path:
-            self.ctx.measurement.save_export(Path(path), export)
+        if path and not self.ctx.measurement.save_export(Path(path), export):
+            show_error(self, self._m("save.failed_title"), self._m("save.failed_text", path=path))
 
     # ==================== Measurement / tabs ====================
 
@@ -595,5 +593,6 @@ class MainWindow(QMainWindow):
         Debug.info("Closing application...")
         if self._persist:
             self._save_layout()
+        self.tabs.shutdown()  # sweep threads end before the stage is released
         self.ctx.shutdown()
         event.accept()

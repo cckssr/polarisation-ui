@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from polarisation_ui.core.nd_filter import NDFilterRange
 from polarisation_ui.infrastructure.devices.kdc101_polariser import KDC101Polariser
 from polarisation_ui.infrastructure.devices.nd_stepper import NDStepperStage
 
@@ -72,8 +73,8 @@ class NDFilterActuator:
     unit = "deg"
     kind = "nd_filter"
 
-    def __init__(self, nd: NDStepperStage, nd_range: object | None = None) -> None:
-        """Wrap *nd*; *nd_range* (an ``NDFilterRange``, optional) is recorded as provenance."""
+    def __init__(self, nd: NDStepperStage, nd_range: NDFilterRange | None = None) -> None:
+        """Wrap *nd*; *nd_range* (optional) is recorded as provenance."""
         self._nd = nd
         self._nd_range = nd_range
 

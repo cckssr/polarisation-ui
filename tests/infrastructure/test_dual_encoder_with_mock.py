@@ -410,6 +410,54 @@ class TestFirmwareVersionCheck:
             encoder.connect()
 
 
+# ── PD-TIA device id in flash ─────────────────────────────────────────────────
+
+
+class TestPdtiaId:
+    def test_nothing_is_stored_on_a_fresh_arduino(self, encoder_client):
+        assert encoder_client.adc.supports_pdtia_id
+        assert encoder_client.adc.get_pdtia_id() == ""
+
+    def test_a_stored_id_is_read_back_upper_case(self, mock_arduino, encoder_client):
+        mock, _ = mock_arduino
+        assert encoder_client.adc.set_pdtia_id("e20057")
+        assert mock.pdtia_id == "E20057"
+        assert encoder_client.adc.get_pdtia_id() == "E20057"
+
+    def test_the_id_survives_a_reset_and_a_new_connection(self, mock_arduino, encoder_client):
+        mock, pty_path = mock_arduino
+        assert encoder_client.adc.set_pdtia_id("E83569")
+        encoder_client.reset()
+        encoder_client.disconnect()
+        again = DualEncoderArduino(port=pty_path)
+        assert again.connect()
+        assert again.adc.get_pdtia_id() == "E83569"
+        again.disconnect()
+
+    @pytest.mark.parametrize("bad", ["", "E 20057", "E2,0057", "ABCDEFGHIJKLMNOPQ"])
+    def test_an_id_the_firmware_rejects_is_not_sent(self, mock_arduino, encoder_client, bad):
+        mock, _ = mock_arduino
+        assert not encoder_client.adc.set_pdtia_id(bad)
+        assert mock.pdtia_id == ""
+
+    def test_older_firmware_is_neither_asked_nor_written(self, mock_arduino):
+        mock, pty_path = mock_arduino
+        mock.set_firmware_version("2.1.0")
+        encoder = DualEncoderArduino(port=pty_path)
+        assert encoder.connect()
+        assert not encoder.adc.supports_pdtia_id
+        assert encoder.adc.get_pdtia_id() is None
+        assert not encoder.adc.set_pdtia_id("E20057")
+        assert mock.pdtia_id == ""
+        encoder.disconnect()
+
+    def test_a_lost_link_reports_a_failed_write(self, mock_arduino, encoder_client):
+        mock, _ = mock_arduino
+        mock.kill_pty()
+        assert not encoder_client.adc.set_pdtia_id("E20057")
+        assert encoder_client.adc.get_pdtia_id() is None
+
+
 # ── DATA:FRAME parser ─────────────────────────────────────────────────────────
 
 
@@ -431,17 +479,17 @@ class TestDataFrameParser:
         assert DualEncoderArduino._parse_data_frame("0,0,0,1,200") == {}
 
 
-# ── MockArduino ↔ firmware 2.1.0 parity ────────────────────────────────────────
+# ── MockArduino ↔ firmware 2.2.0 parity ────────────────────────────────────────
 
 
 class TestFirmwareParity:
-    """Regression tests for MockArduino behaviors added to match firmware 2.1.0."""
+    """Regression tests for MockArduino behaviors added to match firmware 2.2.0."""
 
-    def test_idn_reports_2_1_0_by_default(self, mock_arduino):
+    def test_idn_reports_2_2_0_by_default(self, mock_arduino):
         mock, pty_path = mock_arduino
         encoder = DualEncoderArduino(port=pty_path)
         assert encoder.connect()
-        assert encoder.firmware_version == "2.1.0"
+        assert encoder.firmware_version == "2.2.0"
         encoder.disconnect()
 
     def test_fetc_all_matches_meas_all_six_fields(self, encoder_client):

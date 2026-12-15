@@ -13,6 +13,8 @@ from polarisation_ui.core.models import TabExport
 from polarisation_ui.core.power_calibration import PowerCalibrationProfile
 from polarisation_ui.infrastructure.utils import create_dropbox_foldername
 
+WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
 
 def _export(tokens: list[str] | None = None) -> TabExport:
     return TabExport(
@@ -27,7 +29,7 @@ def _export(tokens: list[str] | None = None) -> TabExport:
 def _folder(group: str, team: str = "") -> str:
     tk = "TK41"
     sub = team.replace(" ", "_")
-    return create_dropbox_foldername(group, tk, sub)
+    return create_dropbox_foldername(group, tk, sub, weekday_names=WEEKDAYS)
 
 
 # ---- naming -----------------------------------------------------------------------------------
@@ -140,6 +142,31 @@ def test_saving_writes_csv_and_metadata_and_locks_the_prefix_once(ctx, tmp_path,
 
     ctx.measurement.save_export(tmp_path / "b.csv", _export())
     assert locked.calls == [(True,)]  # locked only once
+
+
+def test_a_failed_save_is_reported_and_does_not_count_as_saved(ctx, tmp_path, record) -> None:
+    ctx.measurement.set_group("A")
+    saved = record(ctx.measurement.saved)
+    status = record(ctx.status.message)
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a folder", encoding="utf-8")
+
+    assert ctx.measurement.save_export(blocker / "a.csv", _export()) is False
+
+    assert status.last()[0] == "error"
+    assert saved.calls == []
+    assert not ctx.measurement.prefix_locked
+
+
+def test_the_save_proposal_falls_back_to_home_when_the_folder_cannot_be_made(
+    ctx, tmp_path, monkeypatch
+) -> None:
+    ctx.measurement.set_group("A")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    blocked = tmp_path / ctx.measurement.folder_name()
+    blocked.parent.mkdir(parents=True, exist_ok=True)
+    blocked.write_text("in the way", encoding="utf-8")
+    assert ctx.measurement.default_save_path(_export()).parent == tmp_path
 
 
 def test_saving_records_the_calibration_profile_and_the_active_detector(ctx, tmp_path) -> None:

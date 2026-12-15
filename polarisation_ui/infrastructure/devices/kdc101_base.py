@@ -220,6 +220,8 @@ class KDC101MotorBase:
             try:
                 pos = self._get_position()
             except KDC101Error:
+                if self._motor is None:
+                    raise  # disconnected: the stage will never report a position again
                 continue  # transient read error — keep waiting
             if prev_pos is not None and abs(pos - prev_pos) < self._POSITION_STABLE_DELTA:
                 stable_count += 1

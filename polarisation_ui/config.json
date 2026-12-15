@@ -4,7 +4,7 @@
   "application": {
     "name": "Polarisation UI",
     "author": "C. Kessler, K. Brandt",
-    "profile": "expert",
+    "profile": "student",
     "window_mode": "maximized"
   },
   "debug": {
@@ -12,36 +12,31 @@
   },
   "connection": {
     "max_retry_attempts": 10,
-    "backoff_delays_ms": [
-      1000,
-      2000,
-      4000,
-      8000,
-      15000
-    ]
+    "backoff_delays_ms": [1000, 2000, 4000, 8000, 15000]
   },
   "pdtia": {
-    "device_ids": [
-      "E20057",
-      "E83569"
-    ],
+    "device_ids": ["E20057", "E83569", "E73520"],
     "gain_auto_switch_power_W": {
       "1": {
-        "min": 0.000080,
-        "max": 1.0
+        "min": 8e-5,
+        "max": 1e-3
       },
       "2": {
-        "min": 0.0000080,
-        "max": 0.00012
+        "min": 8e-6,
+        "max": 2e-4
       },
       "3": {
-        "min": 8.0E-7,
-        "max": 0.000012
+        "min": 2e-6,
+        "max": 5e-5
       },
       "4": {
-        "min": 0.0,
-        "max": 0.0000012
+        "min": 9e-7,
+        "max": 3e-5
       }
+    },
+    "dark_tare": {
+      "samples_per_gain": 20,
+      "settle_ms": 300
     }
   },
   "plot": {
@@ -81,7 +76,77 @@
   "save": {
     "tk_designation": "TK41",
     "base_folder": "Polarisation",
-    "default_filename_hint": "messung"
+    "default_filename_hint": "messung",
+    "weekday_names": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+  },
+  "guide": {
+    "enabled": false,
+    "frame_width_px": 2,
+    "hint_width_px": 340,
+    "overview_expanded": false,
+    "targets": {
+      "connect": ["arduino_panel.comboPort", "arduino_panel.buttonConnect"],
+      "group": ["save_panel.comboGroup"],
+      "experiment": ["main_window.tabWidget"],
+      "detector": ["detector_panel.comboPdtiaId"],
+      "dark": ["detector_panel.buttonDarkTare"],
+      "zero": [
+        "sample_stage_panel.buttonZero",
+        "detector_stage_panel.buttonZero"
+      ],
+      "start": ["measurement_panel.buttonStart"],
+      "record": [],
+      "finish": ["measurement_panel.buttonStop"],
+      "save": ["save_panel.buttonSave"],
+      "done": ["main_window.tabWidget"]
+    },
+    "tab_targets": {
+      "malus": ["malus.buttonAdd", "malus.buttonStartSweep"],
+      "brewster": ["brewster.groupPolarisation", "brewster.buttonSaveMax"],
+      "waveplate": [
+        "waveplate.checkWaveplatePlaced",
+        "waveplate.buttonStartSweep"
+      ],
+      "ellipsometry": [
+        "ellipsometry.buttonSetAoiZero",
+        "ellipsometry.buttonStartSweep",
+        "ellipsometry.buttonAcceptPoint"
+      ],
+      "power_drift": ["measurement_panel.buttonStop"]
+    },
+    "issue_targets": {
+      "saturated": [
+        "readout_panel.buttonGain1",
+        "readout_panel.buttonGainAuto"
+      ],
+      "power_missing": [
+        "detector_panel.comboPdtiaId",
+        "detector_panel.comboProfile"
+      ]
+    },
+    "experiments": {
+      "malus": {
+        "setup": ["detector", "dark"],
+        "issues": ["saturated", "kdc_missing"]
+      },
+      "brewster": {
+        "setup": ["detector", "dark", "zero"],
+        "issues": ["saturated", "encoder_fault"]
+      },
+      "waveplate": {
+        "setup": ["detector", "dark"],
+        "issues": ["saturated", "kdc_missing"]
+      },
+      "ellipsometry": {
+        "setup": ["detector", "dark"],
+        "needs_power": true,
+        "issues": ["power_missing", "saturated", "encoder_fault", "kdc_missing"]
+      },
+      "power_drift": {
+        "setup": ["detector", "dark"],
+        "issues": ["saturated", "encoder_fault"]
+      }
+    }
   },
   "display_format": {
     "angle_dp": 2,
@@ -618,13 +683,117 @@
       "tab_title_ads": "ADS1220",
       "tab_title_raw_stream": "Raw Stream",
       "tab_title_self_test": "Selbsttest",
-      "combo_encoder_items": [
-        "A – Sample",
-        "B – Detektor",
-        "Beide"
-      ]
+      "combo_encoder_items": ["A – Sample", "B – Detektor", "Beide"]
     },
     "event_log_panel": {},
+    "guide_hint": {},
+    "guide_panel": {
+      "self": "Anleitung",
+      "buttonShow": "Zeigen",
+      "buttonShow@tooltip": "Das Bedienelement für diesen Schritt einblenden und den Hinweis daneben anzeigen",
+      "buttonSkip": "Überspringen",
+      "buttonSkip@tooltip": "Diesen optionalen Schritt für das aktuelle Experiment überspringen",
+      "buttonOverview": "Ablauf",
+      "buttonOverview@tooltip": "Alle Schritte des Experiments und den Stand aller Experimente ein- oder ausblenden",
+      "labelExperiments": "Experimente dieser Sitzung",
+      "text_progress": "{experiment} · Schritt {number} von {total}",
+      "text_progress_no_tab": "Schritt {number} von {total}",
+      "text_progress_done": "{experiment} · abgeschlossen",
+      "text_confirm_experiment": "Weiter mit {experiment}",
+      "text_next": "Danach: {name}",
+      "text_mark_done": "✓",
+      "text_mark_current": "▶",
+      "text_mark_open": "○",
+      "text_mark_skipped": "–",
+      "text_mark_warning": "⚠",
+      "text_mark_note": "ℹ",
+      "text_step_skipped": "{name} (übersprungen)",
+      "text_experiment_open": "noch nicht gemessen",
+      "text_experiment_unsaved": "{points} Punkte, nicht gespeichert",
+      "text_experiment_saved": "gespeichert ({points} Punkte)",
+      "text_experiment_saved_earlier": "gespeichert, danach zurückgesetzt",
+      "text_experiment_unavailable": "erst mit {devices}",
+      "device_kdc101": "motorisiertem Polarisator (KDC101)",
+      "short_connect": "Arduino verbinden",
+      "short_group": "Gruppe wählen",
+      "short_experiment": "Experiment wählen",
+      "short_detector": "Photodetektor wählen",
+      "short_dark": "Dunkelstrom nullen",
+      "short_zero": "Winkel-Nullpunkte setzen",
+      "short_start": "Messung starten",
+      "short_record": "Ersten Messpunkt aufnehmen",
+      "short_finish": "Messreihe vervollständigen, Stop",
+      "short_save": "Messdaten speichern",
+      "step_connect": "Arduino-Port wählen und „Verbinden“ klicken",
+      "hint_connect": "Links unter „Arduino-Verbindung“ den seriellen Port des Arduino wählen („...“ aktualisiert die Liste) und „Verbinden“ klicken. Sobald Winkel und Detektorsignal ankommen, leuchten die Status-LEDs grün.",
+      "step_group": "Gruppenbuchstaben unter „Speicherung“ wählen",
+      "hint_group": "Rechts unter „Speicherung“ den Buchstaben der Praktikumsgruppe wählen und bei Bedarf eine Team-Bezeichnung eintragen. Erst danach lassen sich die Experiment-Tabs bedienen; Ordner- und Dateiname werden daraus gebildet. Gruppe und Team gelten für alle Experimente dieser Sitzung.",
+      "step_experiment": "Experiment oben in der Tab-Leiste wählen",
+      "hint_experiment": "Oben auf den Tab des Experiments klicken, das jetzt gemessen wird (gewählt ist {experiment}). Die folgenden Schritte richten sich nach diesem Experiment. Für ein weiteres Experiment später einfach den Tab wechseln – das Programm bleibt dafür offen.",
+      "step_detector": "Photodetektor unter „Detektor“ auswählen",
+      "hint_detector": "Links unter „Detektor“ den verwendeten Photodetektor wählen (Bezeichnung auf dem Gehäuse). Gibt es ein Kalibrierungsprofil, wird es automatisch geladen und die Leistung zusätzlich in µW angezeigt. Die Auswahl gilt für alle Experimente; für {experiment} ist sie optional.",
+      "step_dark": "Detektor abdecken und „Dunkelstrom nullen“ klicken",
+      "hint_dark": "Laser blockieren oder den Detektor vollständig abdecken, dann links unter „Detektor“ „Dunkelstrom nullen“ klicken. Gemessen werden alle vier Gainstufen nacheinander (wenige Sekunden); danach wird bei jeder Gainstufe ihr eigener Offset abgezogen. Das gilt für alle Experimente dieser Sitzung – neu messen nur, wenn sich das Raumlicht deutlich ändert.",
+      "step_zero": "Rotationsstages ausrichten und Nullpunkte setzen",
+      "hint_zero": "Probe und Detektorarm in die Referenzstellung der Versuchsanleitung bringen und bei beiden Rotationsstages „Nullpunkt-Kalibrierung“ klicken. Die Winkelanzeige unter „Messwerte“ zeigt danach 0°. Nach einem Verbindungsabbruch müssen die Nullpunkte neu gesetzt werden.",
+      "step_start": "Messung für {experiment} starten",
+      "hint_start": "Rechts unter „Messung“ auf „Start“ klicken. Erst dann lassen sich im Tab {experiment} Messpunkte aufnehmen. Gespeicherte und ungespeicherte Punkte anderer Experimente bleiben erhalten.",
+      "step_record": "Ersten Messpunkt im Tab {experiment} aufnehmen",
+      "hint_record": "Den Aufbau einstellen und den aktuellen Messwert im Experiment-Tab als Punkt speichern.",
+      "step_finish": "Weitere Messpunkte aufnehmen, danach „Stop“ klicken",
+      "hint_finish": "Messpunkte über den gesamten Bereich aufnehmen; falsche Punkte lassen sich im Tab löschen. Ist die Messreihe vollständig, rechts unter „Messung“ auf „Stop“ klicken.",
+      "step_save": "Messdaten von {experiment} speichern",
+      "hint_save": "Rechts unter „Speicherung“ auf „Speichern“ klicken. Gespeichert wird nur das Experiment des aktiven Tabs ({experiment}); der Ordner wird aus Wochentag, Gruppe und Team gebildet. Mit „Start“ lässt sich die Messreihe vorher noch fortsetzen.",
+      "step_done": "{experiment} gespeichert – nächstes Experiment oben wählen",
+      "hint_done": "Die Daten liegen im angezeigten Ordner. Für das nächste Experiment oben den Tab wechseln: Die Punkte von {experiment} bleiben erhalten, ein Neustart oder „Reset“ ist nicht nötig. „Reset“ nur verwenden, um neu zu messen – es löscht die Punkte aller Experimente.",
+      "step_done_all": "Alle Experimente dieser Sitzung sind gespeichert",
+      "hint_done_all": "Jede Messreihe liegt im angezeigten Ordner. Zum Nachmessen den Tab wählen und erneut „Start“ klicken; neue Punkte werden ergänzt und müssen danach wieder gespeichert werden.",
+      "step_start_malus": "Polarisatorwinkel θ_P eintragen und „Start“ klicken",
+      "hint_start_malus": "Im Tab Malus den eingestellten Polarisatorwinkel θ_P eintragen – er ist während der Messung gesperrt und gilt für die ganze Messreihe. Dann rechts unter „Messung“ auf „Start“ klicken.",
+      "step_record_malus": "Analysatorwinkel einstellen und „Punkt hinzufügen“ klicken",
+      "hint_record_malus": "Den Analysator drehen, den abgelesenen Winkel θ_A eintragen und „Punkt hinzufügen“ klicken. Mit dem motorisierten Polarisator alternativ „Polarisator eingesetzt“ anhaken und „Scan starten“.",
+      "step_finish_malus": "Weitere Analysatorwinkel messen, danach „Stop“ klicken",
+      "hint_finish_malus": "Den Analysator schrittweise über den ganzen Winkelbereich drehen und je einen Punkt aufnehmen (oder den Scan abwarten). Falsche Punkte in der Tabelle auswählen und löschen. Ist die Messreihe vollständig, rechts unter „Messung“ „Stop“ klicken.",
+      "step_zero_brewster": "Probe und Detektorarm ausrichten, Nullpunkte setzen",
+      "hint_zero_brewster": "Für Brewster werden die Winkel beider Rotationsstages gespeichert. Probe und Detektorarm in die Referenzstellung der Versuchsanleitung bringen und bei „Proben-Rotationsstage“ und „Detektor-Rotationsstage“ jeweils „Nullpunkt-Kalibrierung“ klicken. Nach einem Probenwechsel oder Verbindungsabbruch wiederholen.",
+      "step_record_brewster": "Polarisation wählen, Maximum suchen und „Maximum speichern“ klicken",
+      "hint_record_brewster": "p oder s wählen und die Probe auf den gewünschten Winkel drehen. Den Detektorarm langsam durch den reflektierten Strahl schwenken und „Maximum speichern“ klicken („Aktuell speichern“ übernimmt den Live-Wert).",
+      "step_finish_brewster": "Weitere Einfallswinkel für p und s messen, danach „Stop“",
+      "hint_finish_brewster": "Die Probe schrittweise weiterdrehen und für jeden Winkel das Maximum des Reflexes speichern – für p- und s-Polarisation. Um den Brewster-Winkel herum dichter messen. Danach rechts unter „Messung“ „Stop“ klicken.",
+      "step_record_waveplate": "Verzögerungsplatte einsetzen, bestätigen und „Scan starten“ klicken",
+      "hint_record_waveplate": "Typ der Verzögerungsplatte wählen, die Platte in den Strahlengang setzen, „Verzögerungsplatte eingesetzt“ anhaken und „Scan starten“ klicken.",
+      "step_finish_waveplate": "Scan abwarten, danach „Stop“ klicken",
+      "hint_finish_waveplate": "Der Scan nimmt die Punkte automatisch auf; währenddessen nichts am Aufbau verändern. Für eine weitere Plattenstellung den Scan erneut starten. Ist die Messreihe vollständig, rechts unter „Messung“ „Stop“ klicken.",
+      "step_detector_ellipsometry": "Photodetektor mit Leistungskalibrierung wählen (Pflicht)",
+      "hint_detector_ellipsometry": "Die Ellipsometrie wertet Leistungen aus: Links unter „Detektor“ den Photodetektor wählen und prüfen, dass unter „Kalibrierung“ ein Profil geladen ist. Ohne Kalibrierung bleiben Scan und manuelle Punkte gesperrt.",
+      "step_record_ellipsometry": "AOI-Nullpunkt setzen, Analysator-Scan starten und Fit in die Serie übernehmen",
+      "hint_record_ellipsometry": "Im Geradeausstrahl „AOI-Nullpunkt setzen“. Dann Probe und Detektorarm auf den Einfallswinkel stellen, „Analysator eingesetzt“ anhaken und „Scan starten“ (oder Punkte manuell hinzufügen). Das Fit-Ergebnis mit „In Serie übernehmen“ speichern.",
+      "step_finish_ellipsometry": "Weitere Einfallswinkel messen und übernehmen, danach „Stop“",
+      "hint_finish_ellipsometry": "Für jeden weiteren Einfallswinkel Probe und Detektorarm einstellen, den Analysator-Scan wiederholen und das Ergebnis „In Serie übernehmen“. Mit mehreren Winkeln lässt sich unter „Optisches Modell“ fitten. Danach rechts unter „Messung“ „Stop“ klicken.",
+      "step_record_power_drift": "Laser-Drift wird aufgezeichnet – zum Beenden „Stop“ klicken",
+      "hint_record_power_drift": "Die Intensität wird laufend aufgezeichnet. Der Laser sollte mindestens 30 Minuten vor der Messung eingeschaltet werden.",
+      "step_finish_power_drift": "Drift weiter aufzeichnen, danach „Stop“ klicken",
+      "hint_finish_power_drift": "Die Aufzeichnung möglichst lange laufen lassen und den Aufbau dabei nicht berühren. Danach rechts unter „Messung“ „Stop“ klicken.",
+      "issue_reconnecting": "Verbindung zum Arduino unterbrochen – sie wird automatisch wiederhergestellt. Bis dahin keine Punkte aufnehmen; die bisherigen Punkte bleiben erhalten.",
+      "issue_link_lost": "Die Verbindung zum Arduino ist abgebrochen. USB-Kabel prüfen und neu verbinden. Die Messpunkte bleiben erhalten; Winkel-Nullpunkte müssen danach neu gesetzt werden.",
+      "issue_unsaved_other": "Noch nicht gespeichert: {experiments}. Dazu den Tab wechseln und „Speichern“ klicken – „Reset“ würde diese Punkte löschen.",
+      "issue_saturated": "Detektor übersteuert: rechts unter „Messwerte“ eine niedrigere Gainstufe wählen oder die Intensität abschwächen. Übersteuerte Punkte sind unbrauchbar.",
+      "issue_encoder_fault": "Ein Winkelsensor meldet einen Fehler: die Winkelwerte sind unzuverlässig. Die Betreuung informieren.",
+      "issue_kdc_missing": "Motorisierter Polarisator nicht verbunden: automatische Scans sind nicht möglich.",
+      "issue_power_missing": "Keine Leistungskalibrierung: links unter „Detektor“ einen Photodetektor mit Kalibrierungsprofil wählen.",
+      "issue_saturated_malus": "Detektor übersteuert: bei parallelen Polarisatoren ist die Intensität am größten. Rechts unter „Messwerte“ eine niedrigere Gainstufe oder „AUTO“ wählen und übersteuerte Punkte löschen.",
+      "issue_kdc_missing_malus": "Motorisierter Polarisator nicht verbunden: kein automatischer Scan. Punkte manuell aufnehmen oder links unter „Motorisierter Polarisator“ verbinden.",
+      "issue_saturated_brewster": "Detektor übersteuert: der Reflex ist bei großen Einfallswinkeln und s-Polarisation am hellsten. Niedrigere Gainstufe oder „AUTO“ wählen und übersteuerte Maxima löschen.",
+      "issue_encoder_fault_brewster": "Ein Winkelsensor meldet einen Fehler: die Winkel von Probe oder Detektorarm sind unzuverlässig. Keine Punkte speichern und die Betreuung informieren.",
+      "issue_saturated_waveplate": "Detektor übersteuert: rechts unter „Messwerte“ eine niedrigere Gainstufe oder „AUTO“ wählen und den Scan wiederholen.",
+      "issue_kdc_missing_waveplate": "Motorisierter Polarisator nicht verbunden: die Verzögerungsplatte wird nur per Scan gemessen. Links unter „Motorisierter Polarisator“ verbinden.",
+      "issue_power_missing_ellipsometry": "Keine Leistungskalibrierung: Scan und manuelle Punkte bleiben gesperrt. Links unter „Detektor“ den Photodetektor und ein Kalibrierungsprofil wählen.",
+      "issue_saturated_ellipsometry": "Detektor übersteuert: Ψ und Δ werden falsch. Eine niedrigere feste Gainstufe wählen (nicht „AUTO“, damit sie während des Scans gleich bleibt) und den Analysator-Scan wiederholen.",
+      "issue_encoder_fault_ellipsometry": "Ein Winkelsensor meldet einen Fehler: der Einfallswinkel ist unzuverlässig. Keine Ergebnisse übernehmen und die Betreuung informieren.",
+      "issue_kdc_missing_ellipsometry": "Motorisierter Polarisator nicht verbunden: kein automatischer Analysator-Scan. Punkte unter „Manueller Analysatorpunkt“ aufnehmen oder den Polarisator verbinden.",
+      "issue_saturated_power_drift": "Detektor übersteuert: die Drift ist so nicht messbar. Eine niedrigere Gainstufe wählen und die Aufzeichnung neu beginnen.",
+      "issue_encoder_fault_power_drift": "Ein Winkelsensor meldet einen Fehler: die Winkelstabilität ist nicht auswertbar, die Intensität wird weiter aufgezeichnet."
+    },
     "log_window": {
       "self@title": "Log-Ausgabe"
     },
@@ -654,6 +823,8 @@
       "actionToggleEventLog@tooltip": "Ereignisprotokoll ein- oder ausblenden",
       "actionFullScreen": "Vollbild",
       "actionFullScreen@tooltip": "Zwischen Vollbild und Fenster wechseln (F11)",
+      "actionGuide": "Anleitung",
+      "actionGuide@tooltip": "Schritt-für-Schritt-Anleitung oben in der rechten Spalte ein- oder ausblenden; die Bedienelemente des aktuellen Schritts werden farbig hervorgehoben",
       "actionSwitchProfile": "Profil wechseln",
       "actionSwitchProfile@tooltip": "Zwischen Experten- und Praktikumsprofil wechseln",
       "text_switch_profile": "Zu {profile} wechseln",
@@ -750,10 +921,10 @@
       "spinPdtiaAverages@tooltip": "Anzahl der Messwerte für die gleitende Mittelung (2–100)",
       "spinPdtiaAverages@suffix": " Werte",
       "buttonDarkTare": "Dunkelstrom nullen",
-      "buttonDarkTare@tooltip": "Detektor vollständig abdecken, dann Dunkelstrom-Offset über 2 s messen",
+      "buttonDarkTare@tooltip": "Detektor vollständig abdecken, dann den Dunkelstrom-Offset für alle vier Gainstufen nacheinander messen",
       "buttonDarkReset": "Offset zurücksetzen",
-      "buttonDarkReset@tooltip": "Dunkelstrom-Offset auf 0 zurücksetzen",
-      "valueDarkOffset@tooltip": "Aktuell abgezogener Dunkelstrom-Offset in Millivolt",
+      "buttonDarkReset@tooltip": "Dunkelstrom-Offsets aller Gainstufen auf 0 zurücksetzen",
+      "valueDarkOffset@tooltip": "Abgezogener Dunkelstrom-Offset der aktiven Gainstufe in Millivolt",
       "labelPm400Status": "Status",
       "labelResource": "VISA-Adresse",
       "comboPm400Resource@tooltip": "Automatisch erkannte USB/VISA-Ressourcen des PM400 (Aktualisieren zum erneuten Suchen)",
@@ -879,6 +1050,7 @@
       "buttonClear": "Drift-Daten löschen",
       "buttonClear@tooltip": "Alle gesammelten Drift-Daten löschen und die Zeitmessung neu starten",
       "stat_voltage": "{value} V",
+      "stat_power": "{value} µW",
       "delta_angle": "{value}°"
     },
     "waveplate_tab": {
@@ -1025,6 +1197,9 @@
       "power_drift_angle_label": "Winkel",
       "power_drift_angle_units": "°",
       "power_drift_legend_intensity": "Intensität",
+      "power_drift_power_label": "Leistung",
+      "power_drift_power_units": "W",
+      "power_drift_legend_power": "Leistung",
       "power_drift_legend_sample": "Probenwinkel (θS)",
       "power_drift_legend_detector": "Detektorwinkel (θD)",
       "power_drift_hour_marker": "1 h"
@@ -1063,6 +1238,7 @@
       "read_error": "Lesefehler: {error}",
       "reconnecting": "Verbindung unterbrochen – Wiederverbindung wird versucht...",
       "reconnected": "Verbindung wiederhergestellt",
+      "zero_lost": "Der Arduino wurde neu gestartet und hat den Nullpunkt der Winkelgeber verloren – bitte beide Achsen neu nullen.",
       "reconnect_attempt_failed": "Wiederverbindung fehlgeschlagen (Versuch {attempt})",
       "lost": "Verbindung verloren – bitte Arduino neu verbinden",
       "zero_failed_title": "Nullsetzen fehlgeschlagen",
@@ -1108,15 +1284,25 @@
       "gain_set": "PDTIA Gain auf Stufe {stage} gesetzt",
       "gain_auto_set": "PDTIA Gain automatisch auf Stufe {stage} gesetzt",
       "profile_auto_selected": "Kalibrierungsprofil automatisch ausgewählt: {name}",
+      "profile_load_failed": "Kalibrierungsprofil {name} konnte nicht geladen werden: {error}",
       "dark_tare_title": "Dunkelstrom messen",
-      "dark_tare_text": "Bitte den Detektor vollständig und lichtdicht abdecken.\n\nDer Dunkelstrom-Offset wird über 2 Sekunden gemittelt ({count} Messungen) und von allen folgenden Intensitätswerten abgezogen.\n\nFortfahren?",
-      "dark_tare_progress": "Dunkelstrom messen… {current}/{total}",
-      "dark_offset_reset": "Dunkelstrom-Offset zurückgesetzt",
-      "dark_offset_set": "Dunkelstrom-Offset gesetzt: {offset_mV:.3f} mV"
+      "dark_tare_text": "Bitte den Detektor vollständig und lichtdicht abdecken.\n\nDer Dunkelstrom wird nacheinander für alle vier Gainstufen gemessen: nach jedem Umschalten kurz warten, dann {count} Messungen mitteln (insgesamt etwa {seconds:.0f} s). Danach wird bei jeder Gainstufe automatisch ihr eigener Offset abgezogen – auch nach einem Gainwechsel ist keine neue Messung nötig.\n\nFortfahren?",
+      "dark_tare_progress": "Dunkelstrom messen (alle Gainstufen)… {current}/{total}",
+      "dark_offset_reset": "Dunkelstrom-Offsets aller Gainstufen zurückgesetzt",
+      "dark_offset_set": "Dunkelstrom-Offsets gesetzt – {offsets}",
+      "dark_offset_stage": "Gain {stage}: {offset_mV:.3f} mV",
+      "dark_tare_while_measuring": "Der Dunkelstrom kann nicht während einer Messung gemessen werden – bitte zuerst „Stop“ klicken.",
+      "dark_tare_failed": "Dunkelstrommessung abgebrochen (Gainstufe ließ sich nicht schalten oder die Verbindung wurde getrennt). Bitte erneut messen.",
+      "pdtia_id_from_arduino": "PD-TIA {device_id} aus dem Arduino übernommen",
+      "pdtia_id_unknown": "Der Arduino meldet die PD-TIA {device_id}, die nicht in der Geräteliste steht – bitte den Photodetektor prüfen",
+      "pdtia_id_stored": "PD-TIA {device_id} im Arduino gespeichert",
+      "pdtia_id_store_failed": "PD-TIA {device_id} konnte nicht im Arduino gespeichert werden",
+      "pdtia_id_store_unsupported": "Die Arduino-Firmware {version} kann die PD-TIA nicht speichern (ab Version 2.2.0)"
     },
     "measurement": {
       "started": "Messung gestartet",
       "start_failed": "Messung konnte nicht gestartet werden",
+      "start_during_dark_tare": "Die Messung kann erst nach der Dunkelstrommessung gestartet werden.",
       "stopped": "Messung gestoppt",
       "reset": "Messung zurückgesetzt"
     },
@@ -1125,7 +1311,10 @@
       "no_points": "Keine Messpunkte gespeichert.",
       "dialog_title": "Messdaten speichern",
       "csv_filter": "CSV-Dateien (*.csv);;Alle Dateien (*)",
-      "saved": "{count} Datenpunkte gespeichert: {path}"
+      "saved": "{count} Datenpunkte gespeichert: {path}",
+      "failed": "Speichern nach {path} fehlgeschlagen: {error}",
+      "failed_title": "Speichern fehlgeschlagen",
+      "failed_text": "Die Datei {path} konnte nicht geschrieben werden.\nBitte einen anderen Ordner wählen – die Messpunkte bleiben erhalten."
     },
     "profile": {
       "switch_busy": "Das Profil kann nicht gewechselt werden, solange eine Messung, eine Kalibrierung oder ein Nullpunkt-Suchlauf läuft.",
@@ -1142,7 +1331,8 @@
       "lost_title": "Verbindung verloren",
       "lost_text": "Verbindung nach {count} Messpunkten verloren.\nTeildaten jetzt exportieren?",
       "partial_export_title": "Teildaten exportieren",
-      "partial_exported": "{rows} Teildaten gespeichert: {path}"
+      "partial_exported": "{rows} Teildaten gespeichert: {path}",
+      "export_failed": "Export nach {path} fehlgeschlagen: {error} – die Sitzungsdaten bleiben erhalten."
     },
     "encoder_debug": {
       "not_connected": "Nicht verbunden",
@@ -1225,6 +1415,7 @@
     },
     "tabs": {
       "brewster_no_peak": "Kein Maximum verfügbar",
+      "brewster_gain_changed": "Gainstufe gewechselt – der Detektor-Scan beginnt neu, damit das Maximum nur Werte einer Stufe vergleicht.",
       "brewster_no_points_to_delete": "Keine Punkte zum Löschen",
       "brewster_delete_failed": "Punkt konnte nicht gelöscht werden",
       "ellipsometry_power_required": "Leistungsmessung erforderlich — Ellipsometrie deaktiviert",
@@ -1254,6 +1445,8 @@
     "dialogs": {},
     "workers": {
       "aborted": "Abgebrochen",
+      "power_source_nd_curve": "(ND-Kennlinie)",
+      "power_source_target": "(Ziel {target:.3e} W)",
       "actuator_homing": "{actuator}: Referenzfahrt…",
       "actuator_homing_failed": "{actuator}: Referenzfahrt fehlgeschlagen: {error}",
       "actuator_move_failed": "{actuator}: Bewegung fehlgeschlagen: {error}",
@@ -1316,12 +1509,8 @@
     },
     "student": {
       "name": "Praktikum",
-      "closed_docks": [
-        "dockEventLog"
-      ],
-      "hidden_tabs": [
-        "power_drift"
-      ],
+      "closed_docks": ["dockEventLog"],
+      "hidden_tabs": ["power_drift"],
       "hidden_widgets": {
         "main_window": [
           "actionEncoderDebug",
@@ -1334,14 +1523,8 @@
           "checkPdtiaAverage",
           "spinPdtiaAverages"
         ],
-        "sample_stage_panel": [
-          "checkAverage",
-          "spinAverages"
-        ],
-        "detector_stage_panel": [
-          "checkAverage",
-          "spinAverages"
-        ]
+        "sample_stage_panel": ["checkAverage", "spinAverages"],
+        "detector_stage_panel": ["checkAverage", "spinAverages"]
       },
       "overrides": {
         "ui": {
@@ -1351,6 +1534,9 @@
           "kdc_panel": {
             "self": "Motorisierter Polarisator"
           }
+        },
+        "guide": {
+          "enabled": true
         }
       }
     }

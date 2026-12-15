@@ -1,4 +1,4 @@
-"""Single-line label that elides long text (file paths, status texts) in the middle."""
+"""Single-line label that elides long text (file paths, status texts), by default in the middle."""
 
 from __future__ import annotations
 
@@ -11,12 +11,18 @@ class ElidedLabel(QLabel):
     """Shows ``text`` on one line, cut out in the middle (``…``) when it does not fit.
 
     The full text is the tooltip. The label never forces the layout wider: its minimum width is
-    small.
+    small. :meth:`set_elide_mode` cuts elsewhere (sentences read better cut at the end).
     """
 
     def __init__(self, parent: QWidget | None = None) -> None:
         """Create an empty label."""
         super().__init__(parent)
+        self._elide_mode = Qt.TextElideMode.ElideMiddle
+
+    def set_elide_mode(self, mode: Qt.TextElideMode) -> None:
+        """Where to cut a text that does not fit."""
+        self._elide_mode = mode
+        self.update()
 
     def setText(self, text: str) -> None:  # noqa: N802
         """Set the text; the full text also becomes the tooltip."""
@@ -30,7 +36,7 @@ class ElidedLabel(QLabel):
     def elided_text(self) -> str:
         """The text as currently drawn."""
         return self.fontMetrics().elidedText(
-            self.text(), Qt.TextElideMode.ElideMiddle, max(self.contentsRect().width(), 1)
+            self.text(), self._elide_mode, max(self.contentsRect().width(), 1)
         )
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802

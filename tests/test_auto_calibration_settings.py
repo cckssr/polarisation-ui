@@ -171,3 +171,19 @@ class TestBuildAngleGrid:
         params = _make_params("linear_angle", n=1)
         grid = build_angle_grid(params)
         assert len(grid) == 2
+
+
+def test_a_corrupt_settings_file_is_reported_and_gives_the_defaults(tmp_path) -> None:
+    path = tmp_path / "s.json"
+    path.write_text('{"wavelength_nm": "not a number"}', encoding="utf-8")
+    errors: list[str] = []
+    s = AutoCalibrationConnectionSettings.load(path, on_error=errors.append)
+    assert s == AutoCalibrationConnectionSettings()
+    assert errors and str(path) in errors[0]
+
+
+def test_saving_leaves_no_temporary_file(tmp_path) -> None:
+    path = tmp_path / "s.json"
+    AutoCalibrationConnectionSettings(wavelength_nm=532.0).save(path)
+    assert AutoCalibrationConnectionSettings.load(path).wavelength_nm == 532.0
+    assert [p.name for p in tmp_path.iterdir()] == ["s.json"]

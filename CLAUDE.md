@@ -38,13 +38,14 @@ ui/  →  core/                 (direct when needed)
 
 The UI follows the cross-project skill **`pyside-designer-ui`** (`~/.claude/skills/pyside-designer-ui/SKILL.md`); load it before any UI work. Project specifics:
 
-- **Designer only.** Every widget, layout, dock, toolbar action and tab page is declared in a `.ui` file under `polarisation_ui/pyqt/`; Python only loads the form, applies strings, wires signals and updates state. Allowed in Python: base classes, `QFileDialog`/`QMessageBox`, event types, `QTimer`, `QSettings`, `QButtonGroup` (buttons in the `.ui`), adding items into Designer-declared containers (tabs, table rows, combo items, plot curves). There are **no exceptions** any more — the former ones (power calibration window, encoder debug dialog) are Designer forms now. pyqtgraph plot wrappers (`widgets/*_plot.py`) build only pyqtgraph content.
+- **Designer only.** Every widget, layout, dock, toolbar action and tab page is declared in a `.ui` file under `polarisation_ui/pyqt/`; Python only loads the form, applies strings, wires signals and updates state. Allowed in Python: base classes, `QFileDialog`/`QMessageBox`, event types, `QTimer`, `QSettings`, `QButtonGroup` (buttons in the `.ui`), graphics effects (the guide frame), adding items into Designer-declared containers (tabs, table rows, combo items, plot curves, the floating `GuideHint` form over the main window). There are **no exceptions** any more — the former ones (power calibration window, encoder debug dialog) are Designer forms now. pyqtgraph plot wrappers (`widgets/*_plot.py`) build only pyqtgraph content.
 - **Object names** use the oct prefixes (`button`, `label` (caption), `value` (live value), `spin`, `combo`, `check`, `radio`, `edit`, `group`, `table`, `scroll`, `dock`, `action`, `led`, `lcd`, `tab`, `*Plot`).
 - **Strings.** All user-visible German strings live in `polarisation_ui/config.json`: `ui.<form>.<objectName>[@tooltip|suffix|prefix|placeholder|title|tab]` (applied by `ui/i18n.py::apply_strings`), code-read texts as `ui.<form>.<snake_key>` via `config.text(...)`, status/warning/error texts as `messages.<area>.<key>` via `config.message(...)`, worker log/failure texts of `infrastructure/qt_threads.py` as `messages.workers.<key>` via `_msg(...)`, tab titles as `ui.tabs.<tab_id>`, plot labels as `ui.plots.*`. No German literal in Python (tests check this per module); code, logs and tests stay English.
 - **Workflow for a form change:** edit the `.ui` → add strings to `config.json` → `polarisation_ui/pyqt/pyuic.sh <form>` (syncs the config texts into the `.ui`, regenerates `ui_<form>.py`) → wire signals. `.venv/bin/python -m polarisation_ui.pyqt.preview <form> --watch` shows a form without logic; it imports nothing from `infrastructure/` (promoted panels are built from their own form, pyqtgraph plots become placeholders) and must stay that way (`tests/ui/test_designer_forms.py`). Qt Creator opens `pyproject.toml` as a Python project (`[tool.pyside6-project]`, every `.ui` must be listed there); its Run starts the preview, which asks for a form and reloads on save. `tests/ui/test_designer_forms.py` fails when a form and the config drift apart.
 - **Config access:** `infrastructure/config.py` — `load_config(path=None, overrides=None, profile=None) -> AppConfig`, `default_config()` (cached); widgets and dialogs take `config: AppConfig | None = None`. `import_config()` is a deprecated shim.
 - **Plots** take background/foreground from the window palette (`ui/plot_style.py::style_plot`) and series colours from `plot_colors`; never hard-code `setBackground("w")`.
-- **Profiles** (`profiles` in `config.json`): `expert` (default, full UI) and `student` ("Praktikum", hides the encoder debug window and every entry to the calibration windows). `profiles.<p>.hidden_widgets` names Designer objects per root (`main_window`, panel names, tab ids); `profiles.<p>.closed_docks` names main-window docks that start closed but stay available (the student event log); typos are reported by `ui/profile.py::apply_profile` and the tests. Code never checks the profile name.
+- **Profiles** (`profiles` in `config.json`): `expert` (full UI) and `student` ("Praktikum", the shipped default; hides the encoder debug window and every entry to the calibration windows). `profiles.<p>.hidden_widgets` names Designer objects per root (`main_window`, panel names, tab ids); `profiles.<p>.closed_docks` names main-window docks that start closed but stay available (the student event log); typos are reported by `ui/profile.py::apply_profile` and the tests. Code never checks the profile name.
+- **Student guide** (`ui/guide.py`, toolbar action `actionGuide`): `core/guide.py` decides the step from a `GuideState` and the active experiment's `ExperimentPlan` (`guide.experiments.<tab_id>`: `setup` steps of detector/dark/zero, device `issues`, `needs_power` makes the detector step mandatory); `controllers/guide_controller.py` (`ctx.guide`) collects the state and tracks zero and skips **per experiment**, because the app is not restarted between experiments (the dark tare covers every gain stage and holds for the session). Steps: connect, group, experiment (tab bar click or _Weiter mit …_), the plan's setup steps, start, record, finish, save, done. Problems (`ISSUE_*`: reconnecting, link lost, unsaved points elsewhere, saturation, encoder fault, KDC101 missing, power calibration missing) are reported with the step. `StudentGuide` fills the `GuidePanel` form at the top of the right dock (step, hint, problems, `Danach: …`, foldable checklist + experiment overview behind _Ablauf_, `guide.overview_expanded`), frames the step's and problems' controls (`GuideFrameEffect`, active-group highlight colour, no layout change; frames follow one event-loop turn after the step change; a `QTabWidget` target stands for its tab bar) and on _Zeigen_ reveals the first one and opens the `GuideHint` note (`widgets/guide_hint.py`: opaque, beside the control's dock or side column towards the window centre, `guide.hint_width_px` wide, closes at the next click or Escape). Controls: `guide.targets.<step>`, `guide.tab_targets.<tab_id>`, `guide.issue_targets.<issue>` as `"<root>.<objectName>"` (roots of `profile_roots`; `tests/ui/test_guide.py` checks they exist). Texts in `ui.guide_panel`: `step_<step>[_<tab_id>]`, `hint_…`, `short_<step>`, `issue_<issue>[_<tab_id>]` (`{experiment}` = tab title); `test_every_combination_of_experiment_step_and_problem_has_its_own_text` requires the tab-specific record/finish/zero/required-step texts and an issue text for every issue a plan lists. On via `guide.enabled` (student override). A new experiment tab adds `guide.experiments.<tab_id>`, `guide.tab_targets.<tab_id>`, `step_/hint_record_<tab_id>`, `step_/hint_finish_<tab_id>` and `issue_<issue>_<tab_id>` per listed issue (`device_<module>` for a new required module).
 - **Screens:** the main window must fit 1920×1080 with both docks and 1366×768 with the right dock collapsed (`tests/ui/test_small_screens.py`).
 - `log_window.py` keeps its cross-thread logging bridge (`QObject`, `Signal`, `QTextCursor` imports).
 
@@ -53,9 +54,11 @@ The UI follows the cross-project skill **`pyside-designer-ui`** (`~/.claude/skil
 Pure Python — **no PySide6, no Qt, no hardware I/O, no serial imports**.
 
 - `models.py` — dataclasses: `AcquisitionSettings`, `DualEncoderReading`, `Frame`, `BrewsterPoint`, `MalusPoint`, `TabExport`.
-- `exceptions.py` — `GoniometerError`, `AngleLimitError`, `AngleMismatchError`, `InvalidEncoderReading`, `IncompatibleFirmwareError`, `KDC101Error`, `KDC101TimeoutError`, `PM400Error`.
+- `exceptions.py` — `GoniometerError`, `IncompatibleFirmwareError`, `ActuatorError` (`KDC101Error`, `KDC101TimeoutError`, `NDStageError`, `NDStageTimeoutError`), `JournalExportError`, `PM400Error`.
 - `utils.py` — `circular_mean_deg`, `linear_angle_grid`, `windowed_average_intensity`.
 - `auto_calibration_settings.py`, `power_calibration.py` — auto-calibration settings and power-calibration logic.
+- `guide.py` — student guide: step order per experiment (`ExperimentPlan`, `GuideState`, `current_step`), problems, checklist, experiment overview.
+- `dark_tare.py` — dark-current tare over every PD-TIA gain stage (`DarkTareSettings` from `pdtia.dark_tare`, `DarkTareRun`: switch, settle, average); `DataController` keeps one offset per gain and subtracts the active one.
 - `nd_filter.py`, `nd_linearity.py` — ND-wheel usable-range analysis and OD-vs-angle linearity / repeatability analysis over several scans.
 - `ellipsometry.py` — rotating-analyser ellipsometry physics: RAE harmonic fit → (Ψ, Δ), two-phase pseudo-(n, k) inversion, three-phase ambient/film/substrate model fit (numpy grid search, no scipy dependency).
 
@@ -77,22 +80,23 @@ Device adapters, serial I/O, Qt threading helpers, config, logging. No business 
 - `qt_threads.py` — `QThread`-based workers (the only Qt usage in this layer).
 - `logging.py`, `config.py`, `save_service.py`, `utils.py`.
 - `session_journal.py` — append-only autosave (`~/.polarisation-ui/sessions/<ts>/journal.csv`).
-- `modules/` — `HostModule` protocol + `ModuleRegistry` singleton; `kdc101_adapter.py` (real adapter wrapping `KDC101Polariser`), `kdc101_stub.py` (always-connected stub for UI development without hardware), `pm400.py` stubs.
+- `modules/` — `HostModule` protocol + `ModuleRegistry` singleton; `kdc101_adapter.py` (adapter wrapping `KDC101Polariser`), `pm400_adapter.py`, `pm400.py` (PyMeasure PM400 instrument).
 
 ### `polarisation_ui/ui/`
 
 PySide6 widgets and controllers. Thin event handlers — logic lives in controllers, core and infrastructure.
 
-- `windows/main_window.py` — `MainWindow(config, simulate, persist)`: toolbar, left dock `dockControls` (Arduino, sample/detector stage, KDC101, detector panels), right dock `dockMeasurement` (readouts + gain, measurement, save panels), central experiment tabs, bottom `dockEventLog`; layout persisted per profile in `QSettings`. `windows/auxiliary_windows.py` opens the dialogs below.
+- `windows/main_window.py` — `MainWindow(config, simulate, persist)`: toolbar, left dock `dockControls` (Arduino, sample/detector stage, KDC101, detector panels), right dock `dockMeasurement` (guide, readouts + gain, measurement, save panels), central experiment tabs, bottom `dockEventLog`; layout persisted per profile in `QSettings`. `windows/auxiliary_windows.py` opens the dialogs below.
 - `launcher.py` — `Launcher` builds the window for a profile and rebuilds it on a profile switch (reconnects devices). `profile.py` — `apply_profile`, `profile_roots`.
 - `context.py` — `AppContext` (config + all controllers), `create(config, simulate, persist)`; `simulate=True` runs on `infrastructure/simulation.py::SimulatedBench` (mocks), also via `main.py --simulate`.
-- `controllers/` — `connection_controller.py` (Arduino), `kdc_controller.py`, `pm400_controller.py`, `detector_controller.py` (PD-TIA gain + auto-switch, calibration profile, dark tare), `measurement_controller.py` (start/stop/reset, file name, save), `session_controller.py` (session state, orphan journals), `status.py` (`StatusHub`), `data_controller.py` (`DataController`, 10 Hz poll, Qt signals `frame_ready`, `angles_updated`, `intensity_updated`, `power_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, …). Controllers never touch widgets.
+- `controllers/` — `connection_controller.py` (Arduino), `kdc_controller.py`, `pm400_controller.py`, `detector_controller.py` (PD-TIA gain + auto-switch, PD-TIA id synced with the Arduino's flash, calibration profile, dark tare over all gain stages), `measurement_controller.py` (start/stop/reset, file name, save), `session_controller.py` (session state, orphan journals), `status.py` (`StatusHub`), `guide_controller.py` (student-guide state → `step_changed`), `data_controller.py` (`DataController`, 10 Hz poll, Qt signals `frame_ready`, `angles_updated`, `intensity_updated`, `power_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, …). Controllers never touch widgets.
 - `widgets/panels/` — one Designer form + thin `QGroupBox` class per dock panel (signals + setters, no device access).
 - `widgets/tab_host.py` — tab creation, module gating, `hidden_tabs`, required stream sources, event fan-out. `widgets/plot_tab_base.py`, `widgets/tab_registry.py`, `widgets/tab_title.py` (`TabTitle` descriptor → `ui.tabs.<tab_id>`).
 - `widgets/tabs/` — `brewster_tab.py`, `malus_tab.py`, `waveplate_tab.py` (requires `kdc101`), `ellipsometry_tab.py` (physics in `core/ellipsometry.py`), `power_drift_tab.py`.
 - `widgets/*_plot.py` — pyqtgraph plots (labels from `ui.plots`); `widgets/event_log_panel.py`, `elided_label.py`, `vscroll.py` (`lock_vertical_scroll`).
 - `windows/encoder_debug_window.py` (SCPI terminal, diagnostics), `power_calibration_window.py`, `auto_power_calibration_window.py`, `log_window.py`; `dialogs/acq_settings.py`; `common/` (status LED, status bar, dialogs, PM400 combo, busy check, session prompts).
 - `i18n.py` (`apply_strings`), `plot_style.py` (`style_plot`, `plot_colors`).
+- `guide.py` (`StudentGuide`, `GuideFrameEffect`) + `widgets/panels/guide_panel.py`, `widgets/guide_hint.py` — the student guide (right-dock panel, hint note).
 - Qt Designer files live under `polarisation_ui/pyqt/` (`*.ui` sources, `ui_*.py` generated by `pyuic.sh`, plus `forms.py`, `sync_texts.py` and `preview.py`).
 
 ### Data flow
@@ -144,25 +148,26 @@ pio device monitor         # serial monitor (for manual SCPI)
 
 ## SCPI Reference
 
-The Arduino firmware (v2.1.0) speaks SCPI-style commands over USB serial. **Source of truth: `src_arduino/src/scpi.cpp`** — do not duplicate the full tree here; full documentation is in `docs/scpi-reference.md`. Clients must check `SYST:VERS?` on connect and reject firmware `< 2.0.0` with `IncompatibleFirmwareError`.
+The Arduino firmware (v2.2.0) speaks SCPI-style commands over USB serial. **Source of truth: `src_arduino/src/scpi.cpp`** — do not duplicate the full tree here; full documentation is in `docs/scpi-reference.md`. Clients must check `SYST:VERS?` on connect and reject firmware `< 2.0.0` with `IncompatibleFirmwareError`.
 
-Top-level subsystems (as implemented in firmware 2.1.0):
+Top-level subsystems (as implemented in firmware 2.2.0):
 
-| Subsystem                                                           | Purpose                            | Example                 |
-| ------------------------------------------------------------------- | ---------------------------------- | ----------------------- |
-| `*IDN?`, `*RST`, `*CLS`, `*TST?`, `*OPC`, `*OPC?`, `*WAI`           | IEEE 488.2 common                  | `*IDN?`                 |
-| `MEAS:ENC:ANGL?`, `MEAS:ENC:MAGN?`                                  | One-shot encoder reads             | `MEAS:ENC:ANGL? BOTH`   |
-| `MEAS:ADC:VOLT?`, `MEAS:ADC:TEMP?`, `MEAS:ALL?`                     | One-shot ADC reads                 | `MEAS:ADC:VOLT?`        |
-| `CONF:ENC:ZERO`, `CONF:ENC:ERR`                                     | Encoder config (zero, error-clear) | `CONF:ENC:ZERO A`       |
-| `CONF:ADC:MUX/GAIN/RATE/MODE/FIR/VREF/TEMP/PWR`                     | ADS1220 config                     | `CONF:ADC:VREF EXT`     |
-| `CONF:PDTIA:GAIN`                                                   | PD-TIA discrete gain stage         | `CONF:PDTIA:GAIN 2`     |
-| `CONF:SRC`, `CONF:RATE`                                             | Streaming sources and rate         | `CONF:SRC ENC:BOTH,ADC` |
-| `INIT:CONT ON/OFF`, `INIT`, `ABOR`                                  | Stream control                     | `INIT:CONT ON`          |
-| `FETC:ENC:ANGL?`, `FETC:ADC:VOLT?`, `FETC:ALL?`                     | Fetch last frame (aliases MEAS:*)  | `FETC:ALL?`             |
-| `READ?`, `READ? ADC`, `READ? ADC:T`                                 | Arm and fetch                      | `READ?`                 |
-| `SENS:ADC:*?`, `SENS:PDTIA:GAIN?`, `SENS:SRC?`, `SENS:RATE?`        | Query current config               | `SENS:ADC:VREF?`        |
-| `SYST:ERR?`, `SYST:VERS?`, `SYST:UPTIME?`, `SYST:HELP?`, `SYST:DEB` | System/error/version               | `SYST:ERR?`             |
-| `DIAG:ENC?`, `DIAG:ADC?`, `DIAG:PDTIA?`, `DIAG:SELF?`               | Diagnostics                        | `DIAG:ADC?`             |
+| Subsystem                                                                      | Purpose                            | Example                 |
+| ------------------------------------------------------------------------------ | ---------------------------------- | ----------------------- |
+| `*IDN?`, `*RST`, `*CLS`, `*TST?`, `*OPC`, `*OPC?`, `*WAI`                      | IEEE 488.2 common                  | `*IDN?`                 |
+| `MEAS:ENC:ANGL?`, `MEAS:ENC:MAGN?`                                             | One-shot encoder reads             | `MEAS:ENC:ANGL? BOTH`   |
+| `MEAS:ADC:VOLT?`, `MEAS:ADC:TEMP?`, `MEAS:ALL?`                                | One-shot ADC reads                 | `MEAS:ADC:VOLT?`        |
+| `CONF:ENC:ZERO`, `CONF:ENC:ERR`                                                | Encoder config (zero, error-clear) | `CONF:ENC:ZERO A`       |
+| `CONF:ADC:MUX/GAIN/RATE/MODE/FIR/VREF/TEMP/PWR`                                | ADS1220 config                     | `CONF:ADC:VREF EXT`     |
+| `CONF:PDTIA:GAIN`                                                              | PD-TIA discrete gain stage         | `CONF:PDTIA:GAIN 2`     |
+| `CONF:PDTIA:ID`                                                                | PD-TIA device id in NVS flash      | `CONF:PDTIA:ID E20057`  |
+| `CONF:SRC`, `CONF:RATE`                                                        | Streaming sources and rate         | `CONF:SRC ENC:BOTH,ADC` |
+| `INIT:CONT ON/OFF`, `INIT`, `ABOR`                                             | Stream control                     | `INIT:CONT ON`          |
+| `FETC:ENC:ANGL?`, `FETC:ADC:VOLT?`, `FETC:ALL?`                                | Fetch last frame (aliases MEAS:*)  | `FETC:ALL?`             |
+| `READ?`, `READ? ADC`, `READ? ADC:T`                                            | Arm and fetch                      | `READ?`                 |
+| `SENS:ADC:*?`, `SENS:PDTIA:GAIN?`, `SENS:PDTIA:ID?`, `SENS:SRC?`, `SENS:RATE?` | Query current config               | `SENS:ADC:VREF?`        |
+| `SYST:ERR?`, `SYST:VERS?`, `SYST:UPTIME?`, `SYST:HELP?`, `SYST:DEB`            | System/error/version               | `SYST:ERR?`             |
+| `DIAG:ENC?`, `DIAG:ADC?`, `DIAG:PDTIA?`, `DIAG:SELF?`                          | Diagnostics                        | `DIAG:ADC?`             |
 
 Streaming frame format: `DATA:FRAME seq=<n>,tsMs=<ms>,angA=<deg>,angB=<deg>,adcV=<V>,adcT=<C>,pdGain=<n>,stat=<flags>` (only sources enabled by `CONF:SRC` are included; `seq`, `tsMs`, and `stat` are always present).
 
@@ -193,7 +198,7 @@ Register once in `widgets/tabs/__init__.py`:
 TabRegistry.register(MyExperimentTab)
 ```
 
-`TabHost` instantiates registered tabs, hides those whose `required_modules` are not injected or that the active profile lists in `hidden_tabs`; `MainWindow` never names a concrete tab. Add the tab's form strings under `ui.my_experiment_tab` and its title under `ui.tabs.my_experiment`.
+`TabHost` instantiates registered tabs, hides those whose `required_modules` are not injected or that the active profile lists in `hidden_tabs`; `MainWindow` never names a concrete tab. Tabs with points implement `get_saved_points()` / `build_export()` (Save, guide progress); `persist_points = False` keeps a long recording (power drift) out of the session state. A tab that starts threads overrides `shutdown()`: `MainWindow.closeEvent` calls `TabHost.shutdown()` before the devices are released (KDC sweeps use `plot_tab_base.stop_kdc_sweep`). Add the tab's form strings under `ui.my_experiment_tab` and its title under `ui.tabs.my_experiment`, and its guide entries (`guide.experiments.my_experiment`, `guide.tab_targets.my_experiment`, `ui.guide_panel.step_record_my_experiment` / `hint_record_…` / `step_finish_…` / `hint_finish_…` and `issue_<issue>_my_experiment` per listed issue).
 
 ## Connection Resilience Policy
 
@@ -202,6 +207,7 @@ TabRegistry.register(MyExperimentTab)
 - Reconnect state is surfaced via the status bar; controls are **not** disabled during `RECONNECTING`.
 - **Measurement session and buffers survive reconnect** — a gap marker is written to the journal.
 - All `CONF:*` state (ADC gain, mux, PD-TIA stage, stream sources/rate) is reapplied automatically on reconnect from a `DesiredState` snapshot.
+- The encoder zero (`CONF:ENC:ZERO`) lives in firmware RAM and cannot be reapplied. A reconnect compares the firmware boot time (`SYST:UPTIME?`) with the previous link; on a restart `DataController.encoder_zero_lost` fires, the host detector offset is reset, the status bar warns and the guide asks for the zero again.
 - Every `frame_ready` is flushed to an append-only session journal (`~/.polarisation-ui/sessions/<ts>/journal.csv`) with `fsync` every ~1 s, so recorded data is durable across crashes or unrecoverable disconnects. Explicit Save exports the journal to the user's chosen file.
 - `connection_lost` (backoff cap exhausted) is terminal → modal dialog with "Export partial data" pointing at the journal.
 - Orphan journals are detected on startup and surfaced for recovery export.
@@ -287,6 +293,7 @@ Key files:
 - `src/scpi.cpp` / `scpi.h` — SCPI parser and command dispatcher (source of truth for the protocol).
 - `src/encoder.cpp` / `encoder.h` — AS5048A handlers.
 - `src/state.cpp` / `state.h` — `ErrorQueue`, `AcqStats`, `StreamConfig`, `AppState`.
+- `src/settings_store.cpp` / `settings_store.h` — settings kept in NVS flash (the PD-TIA id); `src/pdtia_id.inc` validates the id (shared with the native test like `scpi_parse.inc`).
 - `src/config.h` — pins, firmware identity, baud rate, `FW_VERSION`.
 - `lib/AS5048A/` — SPI encoder driver.
 - `lib/ADS1220/` — ADS1220 driver (wired into SCPI; all `CONF:ADC:*` / `MEAS:ADC:*` / `DIAG:ADC?` commands are implemented).

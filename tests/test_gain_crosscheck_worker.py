@@ -83,7 +83,7 @@ class TestGainCrossCheckWorker:
             detector_samples=2,
             tolerance_pct=10.0,
         )
-        worker.finished.connect(lambda r: results.append(r), _DIRECT)
+        worker.completed.connect(lambda r: results.append(r), _DIRECT)
         worker.failed.connect(lambda m: failures.append(m), _DIRECT)
         worker.start()
         worker.wait(15_000)
@@ -125,7 +125,7 @@ class TestGainCrossCheckWorker:
             tolerance_pct=10.0,
             nd_curve=curve,
         )
-        worker.finished.connect(results.append, _DIRECT)
+        worker.completed.connect(results.append, _DIRECT)
         worker.failed.connect(failures.append, _DIRECT)
         worker.start()
         worker.wait(15_000)
@@ -160,7 +160,7 @@ class TestGainCrossCheckWorker:
             detector_samples=2,
             tolerance_pct=5.0,
         )
-        worker.finished.connect(lambda r: results.append(r), _DIRECT)
+        worker.completed.connect(lambda r: results.append(r), _DIRECT)
         worker.failed.connect(lambda m: failures.append(m), _DIRECT)
         worker.start()
         worker.wait(15_000)
@@ -228,7 +228,7 @@ class TestGainCrossCheckWorker:
             detector_samples=2,
             tolerance_pct=10.0,
         )
-        worker.finished.connect(lambda r: results.append(r), _DIRECT)
+        worker.completed.connect(lambda r: results.append(r), _DIRECT)
         worker.failed.connect(lambda m: failures.append(m), _DIRECT)
         worker.start()
         worker.wait(15_000)

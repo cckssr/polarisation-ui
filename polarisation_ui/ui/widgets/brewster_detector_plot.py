@@ -140,6 +140,10 @@ class BrewsterDetectorPlot(QWidget):
             self._last_angle = detector_angle
             self._refresh()
 
+    def is_empty(self) -> bool:
+        """Whether the scan holds no sample yet."""
+        return not self._angles
+
     def clear(self) -> None:
         """Clear all buffered data and reset the plot."""
         self._angles.clear()

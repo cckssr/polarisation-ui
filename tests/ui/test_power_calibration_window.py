@@ -62,7 +62,7 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         AutoCalibrationConnectionSettings,
         "load",
-        classmethod(lambda cls, path=None: cls(beamsplitter_attenuation_dB=3.0)),
+        classmethod(lambda cls, path=None, **kw: cls(beamsplitter_attenuation_dB=3.0)),
     )
     monkeypatch.setattr(PM400PowerMeter, "list_resources", staticmethod(lambda: [RESOURCE]))
 
@@ -496,6 +496,15 @@ def test_closing_disconnects_an_own_pm400(window: PowerCalibrationWindow) -> Non
     window._pm.connect(RESOURCE)
     window.close()
     assert not window._pm.is_connected()
+
+
+def test_closing_twice_disconnects_the_live_voltage_once(
+    window: PowerCalibrationWindow, recwarn: pytest.WarningsRecorder
+) -> None:
+    window.close()
+    window.show()
+    window.close()
+    assert not [w for w in recwarn if issubclass(w.category, RuntimeWarning)]
 
 
 # ── profile save and load ────────────────────────────────────────────────────

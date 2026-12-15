@@ -10,6 +10,7 @@ from PySide6.QtCore import QSettings
 
 from polarisation_ui.infrastructure.config import AppConfig, load_config, reset_default_config
 from polarisation_ui.infrastructure.modules import ModuleRegistry
+from polarisation_ui.ui.controllers import detector_controller as detector_controller_module
 from polarisation_ui.ui.plot_style import set_plot_colors
 from polarisation_ui.ui.windows import main_window as main_window_module
 from polarisation_ui.ui.windows.main_window import MainWindow
@@ -23,8 +24,8 @@ FAST_SIM = {
 
 @pytest.fixture
 def config() -> AppConfig:
-    """The packaged configuration (expert profile) with fast simulation timings."""
-    return load_config(overrides=FAST_SIM)
+    """The packaged configuration, pinned to the expert profile, with fast simulation timings."""
+    return load_config(overrides=FAST_SIM, profile="expert")
 
 
 @pytest.fixture(autouse=True)
@@ -37,6 +38,12 @@ def layout_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         lambda: QSettings(str(path), QSettings.Format.IniFormat),
     )
     return path
+
+
+@pytest.fixture(autouse=True)
+def _no_shipped_profiles(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the calibration profiles shipped with the package out of the profile lists."""
+    monkeypatch.setattr(detector_controller_module, "BUNDLED_PROFILES_DIR", None)
 
 
 @pytest.fixture(autouse=True)

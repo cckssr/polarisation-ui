@@ -59,6 +59,7 @@ from PySide6.QtWidgets import (
 from polarisation_ui.ui.widgets.event_log_panel import EventLogPanel
 from polarisation_ui.ui.widgets.panels.arduino_panel import ArduinoPanel
 from polarisation_ui.ui.widgets.panels.detector_panel import DetectorPanel
+from polarisation_ui.ui.widgets.panels.guide_panel import GuidePanel
 from polarisation_ui.ui.widgets.panels.kdc_panel import KdcPanel
 from polarisation_ui.ui.widgets.panels.measurement_panel import MeasurementPanel
 from polarisation_ui.ui.widgets.panels.readout_panel import ReadoutPanel
@@ -100,6 +101,9 @@ class Ui_MainWindow(object):
         self.actionFullScreen = QAction(MainWindow)
         self.actionFullScreen.setObjectName("actionFullScreen")
         self.actionFullScreen.setCheckable(True)
+        self.actionGuide = QAction(MainWindow)
+        self.actionGuide.setObjectName("actionGuide")
+        self.actionGuide.setCheckable(True)
         self.actionSwitchProfile = QAction(MainWindow)
         self.actionSwitchProfile.setObjectName("actionSwitchProfile")
         self.centralwidget = QWidget(MainWindow)
@@ -207,6 +211,11 @@ class Ui_MainWindow(object):
         self.contentMeasurementLayout.setSpacing(6)
         self.contentMeasurementLayout.setObjectName("contentMeasurementLayout")
         self.contentMeasurementLayout.setContentsMargins(4, 4, 4, 4)
+        self.guidePanel = GuidePanel(self.contentMeasurement)
+        self.guidePanel.setObjectName("guidePanel")
+
+        self.contentMeasurementLayout.addWidget(self.guidePanel)
+
         self.readoutPanel = ReadoutPanel(self.contentMeasurement)
         self.readoutPanel.setObjectName("readoutPanel")
 
@@ -262,6 +271,7 @@ class Ui_MainWindow(object):
         self.toolBar.addAction(self.actionToggleEventLog)
         self.toolBar.addAction(self.actionFullScreen)
         self.toolBar.addSeparator()
+        self.toolBar.addAction(self.actionGuide)
         self.toolBar.addAction(self.actionSwitchProfile)
 
         self.retranslateUi(MainWindow)
@@ -375,6 +385,16 @@ class Ui_MainWindow(object):
         # if QT_CONFIG(shortcut)
         self.actionFullScreen.setShortcut(QCoreApplication.translate("MainWindow", "F11", None))
         # endif // QT_CONFIG(shortcut)
+        self.actionGuide.setText(QCoreApplication.translate("MainWindow", "Anleitung", None))
+        # if QT_CONFIG(tooltip)
+        self.actionGuide.setToolTip(
+            QCoreApplication.translate(
+                "MainWindow",
+                "Schritt-f\u00fcr-Schritt-Anleitung oben in der rechten Spalte ein- oder ausblenden; die Bedienelemente des aktuellen Schritts werden farbig hervorgehoben",
+                None,
+            )
+        )
+        # endif // QT_CONFIG(tooltip)
         self.actionSwitchProfile.setText(
             QCoreApplication.translate("MainWindow", "Profil wechseln", None)
         )

@@ -8,6 +8,7 @@ called directly), matching how MainWindow/tabs actually use them.
 import time
 from unittest.mock import MagicMock
 
+import pytest
 from PySide6.QtCore import Qt
 
 from polarisation_ui.core.exceptions import KDC101Error
@@ -103,7 +104,7 @@ class TestKDCSweepWorker:
             lambda angle, pos, i, frame: points.append((angle, pos, i)), _DIRECT
         )
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -126,7 +127,7 @@ class TestKDCSweepWorker:
             settle_ms=1,
         )
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -148,7 +149,7 @@ class TestKDCSweepWorker:
             settle_ms=1,
         )
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -182,7 +183,7 @@ class TestKDCSweepWorker:
         kdc.is_homed.return_value = True
         kdc.get_position_deg.return_value = 0.0
         frame = Frame(
-            ts_ms=0,
+            ts_ms=10**12,  # far in the future: always measured after the move
             sample_angle=0.0,
             detector_angle=0.0,
             intensity=0.5,
@@ -204,7 +205,7 @@ class TestKDCSweepWorker:
         points = []
         worker.point_scanned.connect(lambda angle, pos, i, fr: points.append(fr), _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=5000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=5000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -313,7 +314,7 @@ class TestKDCZeroFindWorker:
         gains: list[int] = []
         worker.gain_requested.connect(gains.append, _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=20000, raising=True) as blocker:
+        with qtbot.waitSignal(worker.completed, timeout=20000, raising=True) as blocker:
             worker.start()
 
         worker.wait(2000)
@@ -329,13 +330,28 @@ class TestKDCZeroFindWorker:
         gains: list[int] = []
         worker.gain_requested.connect(gains.append, _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=15000, raising=True) as blocker:
+        with qtbot.waitSignal(worker.completed, timeout=15000, raising=True) as blocker:
             worker.start()
 
         worker.wait(2000)
         offset = blocker.args[0]
         assert abs(offset - 60.0) <= 1.0
         assert gains == [1, 3, 1]
+
+    def test_an_extinction_at_the_end_of_the_range_is_searched_on_both_sides(self, qtbot):
+        """The coarse pass ends at 180°; the true minimum lies just past it (181° ≡ 1°)."""
+        kdc = _FakeZeroFindKDC(homed=True)
+        source = _FrameSource(kdc, minimum_angle=181.0)
+
+        worker = KDCZeroFindWorker(kdc=kdc, read_latest=source.read_latest)
+        worker.gain_requested.connect(source.set_gain, _DIRECT)
+
+        with qtbot.waitSignal(worker.completed, timeout=15000, raising=True) as blocker:
+            worker.start()
+
+        worker.wait(2000)
+        assert abs(blocker.args[0] - 1.0) <= 0.5
+        assert kdc._pos == pytest.approx(181.0, abs=0.5)  # parked at the minimum itself
 
     def test_skips_home_when_already_homed(self, qtbot):
         kdc = _FakeZeroFindKDC(homed=True)
@@ -344,7 +360,7 @@ class TestKDCZeroFindWorker:
         worker = KDCZeroFindWorker(kdc=kdc, read_latest=source.read_latest)
         worker.gain_requested.connect(source.set_gain, _DIRECT)
 
-        with qtbot.waitSignal(worker.finished, timeout=15000, raising=True):
+        with qtbot.waitSignal(worker.completed, timeout=15000, raising=True):
             worker.start()
 
         worker.wait(2000)
@@ -362,3 +378,98 @@ class TestKDCZeroFindWorker:
             worker.start()
 
         worker.wait(2000)
+
+
+class _SmoothedStream:
+    """A 10 Hz frame stream whose frames average the last *span_ms* of polls (like DataController).
+
+    ``read_average`` mimics a tab: the mean over the trailing *window_ms* of frames, plus
+    the latest frame. The light switches from 0 to 1 V at *step_ms* (monotonic ms).
+    """
+
+    def __init__(self, step_ms: float, span_ms: int, window_ms: int) -> None:
+        self.step_ms = step_ms
+        self.span_ms = span_ms
+        self.window_ms = window_ms
+
+    def _frame(self, ts_ms: int) -> Frame:
+        start = ts_ms - self.span_ms
+        polls = range(start, ts_ms + 1, 100)
+        light = [1.0 if t >= self.step_ms else 0.0 for t in polls]
+        return Frame(
+            ts_ms=ts_ms,
+            sample_angle=0.0,
+            detector_angle=0.0,
+            intensity=sum(light) / len(light),
+            window_start_ms=start,
+        )
+
+    def read_average(self) -> "tuple[float, Frame]":
+        now = int(time.monotonic() * 1000) // 100 * 100
+        frames = [self._frame(t) for t in range(now - self.window_ms, now + 1, 100)]
+        return sum(f.intensity for f in frames) / len(frames), frames[-1]
+
+
+class TestKDCSweepSettling:
+    def test_a_point_averages_only_light_measured_after_the_move(self):
+        move_done = time.monotonic()
+        stream = _SmoothedStream(step_ms=move_done * 1000, span_ms=400, window_ms=500)
+        worker = KDCSweepWorker(
+            kdc=MagicMock(),
+            read_average=stream.read_average,
+            start_deg=0.0,
+            end_deg=5.0,
+            step_deg=5.0,
+            settle_ms=0,
+            average_window_ms=500,
+        )
+
+        intensity, frame = worker._read_settled(move_done)
+
+        assert intensity == 1.0  # no pre-move sample is smeared into the point
+        assert frame.ts_ms - 500 - 400 >= move_done * 1000
+
+    def test_a_stalled_stream_times_out(self):
+        stale = Frame(ts_ms=0, sample_angle=0.0, detector_angle=0.0, intensity=0.2)
+        worker = KDCSweepWorker(
+            kdc=MagicMock(),
+            read_average=lambda: (0.2, stale),
+            start_deg=0.0,
+            end_deg=5.0,
+            step_deg=5.0,
+            settle_ms=0,
+        )
+        worker._FRESH_FRAME_MAX_WAIT_S = 0.1
+
+        t0 = time.monotonic()
+        assert worker._read_settled(time.monotonic()) == (0.2, stale)
+        assert time.monotonic() - t0 < 1.0
+
+
+class TestKDCZeroFindSettling:
+    def _smoothed(self) -> Frame:
+        now = int(time.monotonic() * 1000)
+        return Frame(
+            ts_ms=now,
+            sample_angle=0.0,
+            detector_angle=0.0,
+            intensity=0.1,
+            window_start_ms=now - 300,
+        )
+
+    def test_the_fine_pass_waits_for_a_frame_averaged_after_the_settle_time(self):
+        worker = KDCZeroFindWorker(kdc=MagicMock(), read_latest=self._smoothed)
+        worker._FINE_SETTLE_S = 0.05
+        called_ms = time.monotonic() * 1000
+        frame = worker._read_fresh()
+        assert frame is not None
+        assert frame.window_start >= called_ms + 50
+
+    def test_the_coarse_pass_dates_a_frame_at_the_middle_of_its_window(self):
+        frame = Frame(
+            ts_ms=10_000, sample_angle=0.0, detector_angle=0.0, intensity=0.1, window_start_ms=9_600
+        )
+        worker = KDCZeroFindWorker(kdc=MagicMock(), read_latest=lambda: frame)
+        samples: list[tuple[float, float]] = []
+        worker._sample_frame(samples)
+        assert samples == [(9.8, 0.1)]

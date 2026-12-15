@@ -18,7 +18,7 @@ class FakeZeroFindWorker(QThread):
     """Stands in for KDCZeroFindWorker: the test emits its signals by hand."""
 
     gain_requested = Signal(int)
-    finished = Signal(float)
+    completed = Signal(float)
     failed = Signal(str)
     log = Signal(str)
 
@@ -177,7 +177,7 @@ def test_the_zero_find_success_stores_the_offset_and_unlocks_the_controls(
 
     worker.gain_requested.emit(3)
     assert ctx.data.pdtia_gain == 3
-    worker.finished.emit(12.5)
+    worker.completed.emit(12.5)
 
     assert not ctx.kdc.zero_find_running
     assert not ctx.detector.gain_auto_suspended
@@ -236,6 +236,33 @@ def test_shutdown_disconnects_and_unregisters(ctx) -> None:
     ctx.kdc.shutdown()
     assert not ctx.kdc.is_connected
     assert ModuleRegistry.get("kdc101") is None
+
+
+def test_shutdown_halts_the_stage_and_waits_for_a_running_zero_search(online, monkeypatch) -> None:
+    ctx = online
+    import threading
+
+    stopped = threading.Event()
+
+    class BlockingZeroFind(FakeZeroFindWorker):
+        def start(self) -> None:  # type: ignore[override]
+            QThread.start(self)
+
+        def run(self) -> None:
+            stopped.wait(30.0)  # a move that only ends when the stage is stopped
+
+    monkeypatch.setattr(kdc_controller, "KDCZeroFindWorker", BlockingZeroFind)
+    ctx.kdc.connect_device(CONN_ID)
+    monkeypatch.setattr(ctx.kdc.kdc, "stop", lambda *a, **k: stopped.set())
+    ctx.kdc.start_zero_find()
+    worker = ctx.kdc._zero_worker
+    assert worker.isRunning()
+
+    ctx.kdc.shutdown()
+
+    assert worker.aborted and stopped.is_set()
+    assert not worker.isRunning()
+    assert not ctx.kdc.is_connected
 
 
 @pytest.mark.parametrize("offset", [0.0, 15.0])

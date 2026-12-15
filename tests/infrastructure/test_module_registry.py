@@ -3,15 +3,33 @@
 Verifies:
 - register / unregister / get / all / clear work correctly.
 - Missing-module lookup returns None.
-- Kdc101Stub satisfies the HostModule protocol.
-- Stub describe() returns a non-empty string.
+- A minimal module satisfies the HostModule protocol.
 - Registry is isolated between tests via clear().
 """
 
 import pytest
 
 from polarisation_ui.infrastructure.modules import HostModule, ModuleRegistry
-from polarisation_ui.infrastructure.modules.kdc101_stub import Kdc101Stub
+
+
+class Kdc101Stub:
+    """The smallest HostModule: an always-connected stand-in with the id 'kdc101'."""
+
+    @property
+    def id(self) -> str:
+        return "kdc101"
+
+    def connect(self) -> bool:
+        return True
+
+    def disconnect(self) -> None:
+        pass
+
+    def is_connected(self) -> bool:
+        return True
+
+    def describe(self) -> str:
+        return "KDC101 stand-in"
 
 
 @pytest.fixture(autouse=True)

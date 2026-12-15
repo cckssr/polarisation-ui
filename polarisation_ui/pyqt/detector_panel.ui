@@ -204,7 +204,7 @@
          <item>
           <widget class="QPushButton" name="buttonDarkTare">
            <property name="toolTip">
-            <string>Detektor vollständig abdecken, dann Dunkelstrom-Offset über 2 s messen</string>
+            <string>Detektor vollständig abdecken, dann den Dunkelstrom-Offset für alle vier Gainstufen nacheinander messen</string>
            </property>
            <property name="text">
             <string>Dunkelstrom nullen</string>
@@ -214,7 +214,7 @@
          <item>
           <widget class="QPushButton" name="buttonDarkReset">
            <property name="toolTip">
-            <string>Dunkelstrom-Offset auf 0 zurücksetzen</string>
+            <string>Dunkelstrom-Offsets aller Gainstufen auf 0 zurücksetzen</string>
            </property>
            <property name="text">
             <string>Offset zurücksetzen</string>
@@ -232,7 +232,7 @@
           </sizepolicy>
          </property>
          <property name="toolTip">
-          <string>Aktuell abgezogener Dunkelstrom-Offset in Millivolt</string>
+          <string>Abgezogener Dunkelstrom-Offset der aktiven Gainstufe in Millivolt</string>
          </property>
         </widget>
        </item>

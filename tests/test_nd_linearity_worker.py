@@ -36,7 +36,7 @@ class TestNDLinearityScanWorker:
         points: list[tuple] = []
         worker = NDLinearityScanWorker(nd=nd, pm=pm, settle_s=0.0, **kwargs)
         worker.scan_finished.connect(scans.append, _DIRECT)
-        worker.finished.connect(finished.append, _DIRECT)
+        worker.completed.connect(finished.append, _DIRECT)
         worker.failed.connect(failures.append, _DIRECT)
         worker.point_scanned.connect(lambda *a: points.append(a), _DIRECT)
         worker.start()

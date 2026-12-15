@@ -1,4 +1,4 @@
-# SCPI Command Reference — Firmware 2.1.0
+# SCPI Command Reference — Firmware 2.2.0
 
 **Source of truth**: `src_arduino/src/scpi.cpp`  
 **Protocol**: ASCII over USB serial, 115200 baud, LF-terminated lines  
@@ -84,6 +84,17 @@ All MEAS commands trigger a fresh hardware read.
 | `CONF:PDTIA:GAIN <stage>` | —                  | Integer `0` to `PDTIA_NUM_STAGES-1` (currently 0–3); writes 4 GPIO pins |
 | `CONF:PDTIA:GAIN?`        | `<stage>,0b<bits>` | Returns current stage and the 4-bit GPIO pattern                        |
 
+### PD-TIA Device Id (firmware ≥ 2.2.0)
+
+The Arduino remembers which PD-TIA it is wired to. The id lives in the ESP32's NVS flash (namespace `goniometer`, key `pdtiaId`), so it survives power cycles, resets and `*RST`. Writing the id that is already stored does not touch the flash.
+
+| Command              | Response | Notes                                                                                                       |
+| -------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `CONF:PDTIA:ID <id>` | —        | 1–16 characters of `A-Z 0-9 - _` (the parser upper-cases it). Invalid → `-224`; flash write failed → `-320` |
+| `CONF:PDTIA:ID?`     | `"<id>"` | The stored id in double quotes; `""` when none is stored                                                    |
+
+The host reads the id on every connect and selects that PD-TIA (it wins over the session's selection); picking another PD-TIA in the detector panel while connected writes it back. An Arduino without a stored id receives the selection at the next connect if it was picked or restored from a session, not if it is merely the selector's first entry. The host skips both commands on firmware < 2.2.0 and confirms a write by reading the id back.
+
 ### Streaming Sources and Rate
 
 | Command                     | Notes                                                                                                                   |
@@ -110,6 +121,7 @@ dispatch entries in `scpiDispatch()` (not just reachable via the equivalent
 | `SENS:ADC:VREF?`   | `INT`, `EXT`, or `AVDD`                                |
 | `SENS:ADC:TEMP?`   | `ON` or `OFF`                                          |
 | `SENS:PDTIA:GAIN?` | `<stage>,0b<bits>`                                     |
+| `SENS:PDTIA:ID?`   | `"<id>"` (firmware ≥ 2.2.0)                            |
 | `SENS:SRC?`        | Comma-separated active sources, e.g. `ENC:A,ENC:B,ADC` |
 | `SENS:RATE?`       | Stream rate in Hz                                      |
 
@@ -191,7 +203,7 @@ DATA:FRAME seq=2,tsMs=1284,angA=90.14,angB=180.28,adcV=1.234231,stat=0
 | Command            | Returns          | Notes                                                |
 | ------------------ | ---------------- | ---------------------------------------------------- |
 | `SYST:ERR?`        | `<code>,"<msg>"` | Pop oldest error from queue; `0,"No error"` if empty |
-| `SYST:VERS?`       | `2.1.0`          | Firmware version string                              |
+| `SYST:VERS?`       | `2.2.0`          | Firmware version string                              |
 | `SYST:UPTIME?`     | `<ms>`           | Milliseconds since power-on                          |
 | `SYST:HELP?`       | Multi-line text  | Full command summary                                 |
 | `SYST:DEB ON\|OFF` | —                | Enable/disable verbose debug output                  |
@@ -218,9 +230,11 @@ DATA:FRAME seq=2,tsMs=1284,angA=90.14,angB=180.28,adcV=1.234231,stat=0
 | -102 | Syntax error                  |
 | -113 | Undefined header              |
 | -222 | Data out of range             |
+| -224 | Illegal parameter value       |
 | -241 | Hardware missing              |
 | -300 | Persistent encoder error flag |
 | -310 | Measurement timeout           |
+| -320 | Storage fault (NVS flash)     |
 
 ---
 

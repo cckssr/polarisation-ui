@@ -99,7 +99,7 @@ exclude = [
 ]
 
 [tool.setuptools.package-data]
-"polarisation_ui" = ["pyqt/*.ui", "config.json", "sensor_metadata.json"]
+"polarisation_ui" = ["pyqt/*.ui", "config.json", "sensor_metadata.json", "calibrations/*.json"]
 
 [tool.pyside6-project]
 # Project file for Qt Creator (File > Open File or Project > pyproject.toml). Qt Creator does not
@@ -116,6 +116,8 @@ files = [
     "polarisation_ui/pyqt/ellipsometry_tab.ui",
     "polarisation_ui/pyqt/encoder_debug.ui",
     "polarisation_ui/pyqt/event_log_panel.ui",
+    "polarisation_ui/pyqt/guide_hint.ui",
+    "polarisation_ui/pyqt/guide_panel.ui",
     "polarisation_ui/pyqt/kdc_panel.ui",
     "polarisation_ui/pyqt/log_window.ui",
     "polarisation_ui/pyqt/main_window.ui",

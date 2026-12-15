@@ -1,6 +1,7 @@
 #include "scpi.h"
 #include "encoder.h"
 #include "ads_session.h"
+#include "settings_store.h"
 #include <math.h>
 
 // ── Parser ────────────────────────────────────────────────────────────────────
@@ -8,6 +9,7 @@
 // exact same source against a lightweight String mock (see that file).
 
 #include "scpi_parse.inc"
+#include "pdtia_id.inc"
 
 // ── Error helpers ─────────────────────────────────────────────────────────────
 
@@ -606,6 +608,26 @@ static void handleConfPdtiaGain(const String &param)
     errorQueue.push("-222,\"Data out of range; stage must be 0.." + String(PDTIA_NUM_STAGES - 1) + "\"");
 }
 
+// ── CONF:PDTIA:ID — PD-TIA device id in NVS flash ────────────────────────────
+
+static void handleConfPdtiaId(const String &param)
+{
+  if (!pdtiaIdValid(param))
+  {
+    errorQueue.push("-224,\"Illegal parameter value; PD-TIA id must be 1.." + String(PDTIA_ID_MAX_LEN) + " of A-Z 0-9 - _\"");
+    return;
+  }
+  if (!settingsStore::setPdtiaId(param))
+    errorQueue.push("-320,\"Storage fault; PD-TIA id not saved\"");
+}
+
+static void handleSensPdtiaId()
+{
+  Serial.print('"');
+  Serial.print(settingsStore::pdtiaId());
+  Serial.println('"');
+}
+
 // ── CONF:SRC — streaming source set ──────────────────────────────────────────
 
 static void handleConfSrc(const String &param)
@@ -885,6 +907,8 @@ static void handleSystHelp()
   Serial.println("  CONF:ADC:PWR?                ON|OFF");
   Serial.println("  CONF:PDTIA:GAIN <stage>");
   Serial.println("  CONF:PDTIA:GAIN?             stage,0b<bits>");
+  Serial.println("  CONF:PDTIA:ID <id>           store the PD-TIA device id in flash (A-Z 0-9 - _, max 16)");
+  Serial.println("  CONF:PDTIA:ID?               \"<id>\" (\"\" when none is stored)");
   Serial.println("  CONF:SRC ENC:A|ENC:B|ENC:BOTH|ADC|ADC:T|PDTIA|DIAG");
   Serial.println("  CONF:SRC?                    query active sources");
   Serial.println("  CONF:RATE <hz>               stream rate 1-1000 Hz");
@@ -892,7 +916,7 @@ static void handleSystHelp()
   Serial.println("");
   Serial.println("SENSe (query-only; same as the CONF:*? forms above):");
   Serial.println("  SENS:ADC:MUX? SENS:ADC:GAIN? SENS:ADC:RATE? SENS:ADC:MODE?");
-  Serial.println("  SENS:ADC:FIR? SENS:ADC:VREF? SENS:ADC:TEMP? SENS:PDTIA:GAIN?");
+  Serial.println("  SENS:ADC:FIR? SENS:ADC:VREF? SENS:ADC:TEMP? SENS:PDTIA:GAIN? SENS:PDTIA:ID?");
   Serial.println("  SENS:SRC? SENS:RATE?");
   Serial.println("");
   Serial.println("INITiate/ABORt:");
@@ -1167,6 +1191,10 @@ void scpiDispatch(const String &line)
   {
     isQuery ? handleSensPdtiaGain() : handleConfPdtiaGain(param);
   }
+  else if (header == "CONF:PDTIA:ID")
+  {
+    isQuery ? handleSensPdtiaId() : handleConfPdtiaId(param);
+  }
   else if (header == "CONF:SRC")
   {
     isQuery ? handleSensSrc() : handleConfSrc(param);
@@ -1208,6 +1236,10 @@ void scpiDispatch(const String &line)
   else if (header == "SENS:PDTIA:GAIN")
   {
     isQuery ? handleSensPdtiaGain() : errQueryOnly(header);
+  }
+  else if (header == "SENS:PDTIA:ID")
+  {
+    isQuery ? handleSensPdtiaId() : errQueryOnly(header);
   }
   else if (header == "SENS:SRC")
   {

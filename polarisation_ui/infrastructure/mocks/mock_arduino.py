@@ -17,6 +17,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..devices.dual_encoder import PDTIA_ID_PATTERN
 from ..logging import Debug
 from .mock_port_registry import register_mock_port, unregister_mock_port
 
@@ -103,6 +104,8 @@ class MockArduino:
 
         # PD-TIA discrete gain stage (0 = lowest gain)
         self.pdtia_gain: int = 0
+        # PD-TIA device id in the simulated NVS flash: survives *RST and reconnects
+        self.pdtia_id: str = ""
 
         # Streaming state — set by CONF:SRC and INIT:CONT.
         # Use expanded token form internally (ENC:BOTH is expanded on CONF:SRC write).
@@ -111,7 +114,7 @@ class MockArduino:
         self.continuous_running: bool = False
 
         # Firmware version string — override in tests to check incompatibility
-        self._firmware_version: str = "2.1.0"
+        self._firmware_version: str = "2.2.0"
 
         # Debug mode
         self._debug_mode: bool = False
@@ -192,6 +195,12 @@ class MockArduino:
         """
         self._stop_flag = True
         self._running = False
+        # Let the run loop finish first: it holds the master fd number, and once that number is
+        # closed here the next openpty() can reuse it, so a late emit would write a stream frame
+        # into the next mock's PTY.
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=1.0)
         with self._pty_lock:
             fd, self.pty_master = self.pty_master, None
         if fd is not None:
@@ -425,6 +434,13 @@ class MockArduino:
             bits = f"{self.pdtia_gain & 0xF:04b}"
             return f"{self.pdtia_gain},0b{bits}"
 
+        if header == "CONF:PDTIA:ID":
+            if is_query:
+                return f'"{self.pdtia_id}"'
+            if PDTIA_ID_PATTERN.fullmatch(param):
+                self.pdtia_id = param
+            return None
+
         if header == "CONF:ENC:ZERO":
             if param in ("A", ""):
                 self.encoder_a.zero_offset = self.encoder_a.current_angle
@@ -501,6 +517,9 @@ class MockArduino:
 
         if header == "SENS:PDTIA:GAIN" and is_query:
             return str(self.pdtia_gain)
+
+        if header == "SENS:PDTIA:ID" and is_query:
+            return f'"{self.pdtia_id}"'
 
         if header == "SENS:SRC" and is_query:
             return ",".join(sorted(self._stream_sources))

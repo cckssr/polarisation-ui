@@ -47,7 +47,7 @@ class TestNDRangeScanWorker:
             nd=nd, pm=pm, start_deg=0.0, end_deg=144.0, n_points=11, settle_s=0.0
         )
         worker.point_scanned.connect(lambda *a: points.append(a), _DIRECT)
-        worker.finished.connect(lambda r: results.append(r), _DIRECT)
+        worker.completed.connect(lambda r: results.append(r), _DIRECT)
         worker.failed.connect(lambda m: failures.append(m), _DIRECT)
         worker.start()
         worker.wait(10_000)

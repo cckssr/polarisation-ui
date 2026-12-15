@@ -9,7 +9,6 @@ import pytest
 
 from polarisation_ui.core.power_calibration import GainCalibration, PowerCalibrationProfile
 from polarisation_ui.infrastructure.config import AppConfig, load_config
-from polarisation_ui.ui.controllers.detector_controller import DARK_TARE_SAMPLES
 from tests.ui.conftest import FAST_SIM
 
 LIMITS = {
@@ -67,6 +66,16 @@ def test_a_failed_gain_change_clears_the_buttons_and_reports(online, record) -> 
 
 def test_the_arduino_connect_applies_a_gain_so_one_is_always_active(online) -> None:
     assert 1 <= online.data.pdtia_gain <= 4
+
+
+@pytest.mark.parametrize(("firmware_stage", "expected_gain"), [(None, 1), (0, 1), (2, 3)])
+def test_the_connect_keeps_the_firmware_gain_and_falls_back_to_gain_1(
+    online, firmware_stage: int | None, expected_gain: int
+) -> None:
+    ctx = online
+    ctx.data.device_manager.get_pdtia_gain = MagicMock(return_value=firmware_stage)
+    ctx.detector.on_link_ready()
+    assert ctx.data.pdtia_gain == expected_gain
 
 
 def test_a_pending_session_gain_wins_over_the_firmware_gain_on_connect(ctx, port, qtbot) -> None:
@@ -190,12 +199,19 @@ def test_clearing_the_profile_unloads_it(ctx, tmp_path) -> None:
     assert ctx.detector.profile_name == ""
 
 
-def test_a_broken_profile_file_leaves_no_profile_loaded(ctx, tmp_path) -> None:
+@pytest.mark.parametrize("content", ["{not json", '{"gains": {"x": {}}}', "[]"])
+def test_a_broken_profile_file_is_reported_and_leaves_no_profile_selected(
+    ctx, tmp_path, record, content
+) -> None:
     bad = tmp_path / "broken.json"
-    bad.write_text("{not json", encoding="utf-8")
+    bad.write_text(content, encoding="utf-8")
+    status = record(ctx.status.message)
+    changed = record(ctx.detector.profile_changed)
     ctx.detector.select_profile(bad)
     assert ctx.detector.calibration_profile is None
-    assert ctx.detector.profile_name == "broken"
+    assert ctx.detector.profile_name == ""
+    assert changed.last() == ("",)
+    assert status.last()[0] == "error" and "broken" in status.last()[1]
 
 
 def test_profiles_can_be_selected_by_name(ctx, tmp_path) -> None:
@@ -287,31 +303,179 @@ def test_restoring_a_pdtia_id_does_not_auto_select(ctx, tmp_path, record) -> Non
     assert ctx.detector.pdtia_id == "E2"
 
 
+# ---- PD-TIA id stored in the Arduino ---------------------------------------------------------
+
+
+def _connect(ctx, port, qtbot) -> None:
+    with qtbot.waitSignal(ctx.data.frame_ready, timeout=5000):
+        assert ctx.connection.connect_port(port)
+
+
+def test_connecting_takes_over_the_id_the_arduino_stores(
+    ctx, port, qtbot, tmp_path, record
+) -> None:
+    ctx.detector._profiles_dir = tmp_path
+    _profile(tmp_path, "cal_E1")
+    _profile(tmp_path, "cal_E2")
+    ctx.simulation.arduino.pdtia_id = "E2"
+    ctx.detector.init_pdtia_id("E1")
+    shown = record(ctx.detector.pdtia_id_changed)
+    persist = record(ctx.detector.persist_requested)
+    status = record(ctx.status.message)
+
+    _connect(ctx, port, qtbot)
+
+    assert ctx.detector.pdtia_id == "E2"
+    assert shown.calls == [("E2",)]
+    assert len(persist) >= 1
+    assert ("info", "PD-TIA E2 aus dem Arduino übernommen") in status.calls
+    assert ctx.detector.profile_name == "cal_E2"  # the calibration follows the taken-over id
+
+
+def test_an_id_the_arduino_stores_but_the_config_lacks_is_reported(
+    ctx, port, qtbot, record
+) -> None:
+    ctx.simulation.arduino.pdtia_id = "E9"
+    ctx.detector.init_pdtia_id("E1")
+    status = record(ctx.status.message)
+
+    _connect(ctx, port, qtbot)
+
+    assert ctx.detector.pdtia_id == "E1"
+    assert any(level == "warning" and "E9" in text for level, text in status.calls)
+
+
+def test_the_selectors_first_entry_is_not_written_to_an_empty_arduino(ctx, port, qtbot) -> None:
+    ctx.detector.init_pdtia_id("E1")
+    _connect(ctx, port, qtbot)
+    assert ctx.simulation.arduino.pdtia_id == ""
+
+
+def test_an_id_restored_from_the_session_is_written_to_an_empty_arduino(ctx, port, qtbot) -> None:
+    ctx.detector.restore_pdtia_id("E2")
+    _connect(ctx, port, qtbot)
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+    assert ctx.detector.pdtia_id == "E2"
+
+
+def test_picking_an_id_while_connected_stores_it_in_the_arduino(online, record) -> None:
+    ctx = online
+    status = record(ctx.status.message)
+    ctx.detector.set_pdtia_id("E2")
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+    assert ("info", "PD-TIA E2 im Arduino gespeichert") in status.calls
+
+
+def test_picking_an_id_while_disconnected_stores_it_at_the_next_connect(ctx, port, qtbot) -> None:
+    ctx.detector.set_pdtia_id("E2")
+    assert ctx.simulation.arduino.pdtia_id == ""
+    _connect(ctx, port, qtbot)
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+
+
+def test_a_failed_write_is_reported(online, record) -> None:
+    ctx = online
+    ctx.data.device_manager.set_pdtia_id = MagicMock(return_value=False)
+    status = record(ctx.status.message)
+    ctx.detector.set_pdtia_id("E2")
+    assert status.last() == ("error", "PD-TIA E2 konnte nicht im Arduino gespeichert werden")
+
+
+def test_older_firmware_keeps_the_selection_and_says_it_cannot_store_it(
+    ctx, port, qtbot, record
+) -> None:
+    ctx.simulation.arduino.set_firmware_version("2.1.0")
+    ctx.simulation.arduino.pdtia_id = "E2"  # unreachable for the host on this firmware
+    ctx.detector.init_pdtia_id("E1")
+    _connect(ctx, port, qtbot)
+    assert ctx.detector.pdtia_id == "E1"
+
+    status = record(ctx.status.message)
+    ctx.detector.set_pdtia_id("E1")
+    assert ctx.simulation.arduino.pdtia_id == "E2"
+    assert status.calls[0] == (
+        "info",
+        "Die Arduino-Firmware 2.1.0 kann die PD-TIA nicht speichern (ab Version 2.2.0)",
+    )
+
+
 # ---- dark tare --------------------------------------------------------------------------------
 
 
-def test_the_dark_tare_runs_and_reports_the_offset(qtbot, online, record) -> None:
+def test_the_dark_tare_covers_every_gain_and_restores_the_gain(qtbot, online, record) -> None:
     ctx = online
+    ctx.detector.apply_gain(3)
     busy = record(ctx.detector.dark_tare_busy)
-    offset = record(ctx.detector.dark_offset_changed)
+    tared = record(ctx.detector.dark_tared_changed)
+    gains = record(ctx.detector.gain_changed)
     status = record(ctx.status.message)
+    total = ctx.detector.dark_tare_settings.total_samples
 
     ctx.detector.start_dark_tare()
     assert busy.calls == [(True,)]
-    qtbot.waitUntil(lambda: len(offset) == 1, timeout=10000)
+    assert ctx.detector.gain_auto_suspended  # AUTO must not switch during the run
+    qtbot.waitUntil(lambda: len(tared) == 1, timeout=15000)
 
     assert busy.calls == [(True,), (False,)]
-    assert offset.last()[0] != 0.0
-    assert status.calls[0][1].endswith(f"0/{DARK_TARE_SAMPLES}")
-    assert any(level == "success" for level, _ in status.calls)
+    assert tared.last() == (True,)
+    assert set(ctx.data.dark_offsets_V) == {1, 2, 3, 4}
+    assert ctx.data.pdtia_gain == 3 and gains.last() == (3,)
+    assert not ctx.detector.gain_auto_suspended
+    assert status.calls[0][1].endswith(f"0/{total}")
+    assert status.last()[0] == "success"
+
+
+def test_the_shown_offset_follows_the_gain(online, record) -> None:
+    ctx = online
+    ctx.data._dark_by_gain = {1: 0.001, 2: 0.002}
+    offset = record(ctx.detector.dark_offset_changed)
+    ctx.detector.select_gain(2)
+    ctx.detector.select_gain(4)
+    assert offset.calls == [(0.002,), (0.0,)]
+
+
+def test_a_failed_dark_tare_ends_busy_and_reports_an_error(online, record) -> None:
+    ctx = online
+    busy = record(ctx.detector.dark_tare_busy)
+    status = record(ctx.status.message)
+    ctx.detector.start_dark_tare()
+    ctx.data.stop_continuous_reading()
+    assert busy.calls == [(True,), (False,)]
+    assert status.last()[0] == "error"
+    assert not ctx.detector.gain_auto_suspended
+
+
+def test_no_dark_tare_during_a_measurement(online, record) -> None:
+    ctx = online
+    busy = record(ctx.detector.dark_tare_busy)
+    status = record(ctx.status.message)
+    assert ctx.measurement.start()
+    ctx.detector.start_dark_tare()
+    assert not ctx.data.dark_tare_running
+    assert busy.calls == []
+    assert status.last()[0] == "warning"
+    ctx.measurement.stop()
+
+
+def test_no_measurement_during_a_dark_tare(online, record) -> None:
+    ctx = online
+    status = record(ctx.status.message)
+    ctx.detector.start_dark_tare()
+    assert ctx.data.dark_tare_running
+    assert not ctx.measurement.start()
+    assert not ctx.data.is_measuring()
+    assert status.last()[0] == "warning"
+    ctx.data.stop_continuous_reading()  # ends the tare
 
 
 def test_resetting_the_dark_offset_reports_zero(online, record) -> None:
     ctx = online
     offset = record(ctx.detector.dark_offset_changed)
+    tared = record(ctx.detector.dark_tared_changed)
     status = record(ctx.status.message)
     ctx.detector.reset_dark_offset()
     assert offset.calls == [(0.0,)]
+    assert tared.calls == [(False,)]
     assert status.last()[0] == "info"
 
 

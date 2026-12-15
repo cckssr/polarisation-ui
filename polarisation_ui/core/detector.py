@@ -20,14 +20,18 @@ if TYPE_CHECKING:
 DETECTOR_PDTIA = "pdtia"
 DETECTOR_PM400 = "pm400"
 
-# ADC saturation thresholds (ADS1220, PGA=1, Vref=2.048 V)
-ADC_SAT_LOW_V = 0.02  # near GND
-ADC_SAT_HIGH_V = 2.0  # near the rail
+# ADC saturation threshold (ADS1220, PGA=1): the raw PD-TIA voltage near the upper rail
+ADC_SAT_HIGH_V = 2.0
 
 
-def is_adc_saturated(voltage_V: float) -> bool:
-    """True when the PD-TIA voltage sits at the ADC's lower or upper rail."""
-    return voltage_V < ADC_SAT_LOW_V or voltage_V > ADC_SAT_HIGH_V
+def is_adc_saturated(raw_voltage_V: float) -> bool:
+    """True when the *raw* PD-TIA voltage (not dark-tared) sits at the ADC's upper rail.
+
+    Only the upper rail counts: a voltage near 0 V is a dim beam (the Brewster minimum, crossed
+    polarisers, a covered detector), which is a valid reading, not a saturated amplifier. NaN is
+    never saturated.
+    """
+    return raw_voltage_V > ADC_SAT_HIGH_V
 
 
 def point_power(frame: Frame | None, intensity_V: float) -> tuple[float | None, float | None]:

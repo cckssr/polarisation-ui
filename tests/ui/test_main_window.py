@@ -467,6 +467,15 @@ def test_a_manual_gain_click_turns_auto_off(connected) -> None:
     assert not connected.ctx.detector.gain_auto_enabled
 
 
+def test_the_dark_tare_buttons_are_locked_during_a_measurement(connected) -> None:
+    panel = connected.ui.detectorPanel.ui
+    assert panel.buttonDarkTare.isEnabled()
+    assert connected.ctx.measurement.start()
+    assert not panel.buttonDarkTare.isEnabled() and not panel.buttonDarkReset.isEnabled()
+    connected.ctx.measurement.stop()
+    assert panel.buttonDarkTare.isEnabled() and panel.buttonDarkReset.isEnabled()
+
+
 def test_the_dark_tare_asks_first_and_shows_the_measured_offset(
     qtbot, connected, monkeypatch
 ) -> None:
@@ -514,6 +523,25 @@ def test_the_pdtia_id_selector_feeds_the_detector_controller(window) -> None:
     combo = window.ui.detectorPanel.ui.comboPdtiaId
     combo.setCurrentIndex(combo.count() - 1)
     assert window.ctx.detector.pdtia_id == combo.currentText()
+
+
+def test_the_pdtia_id_selector_shows_the_id_the_arduino_stores(qtbot, window) -> None:
+    combo = window.ui.detectorPanel.ui.comboPdtiaId
+    stored = combo.itemText(combo.count() - 1)
+    assert combo.currentText() != stored
+    window.ctx.simulation.arduino.pdtia_id = stored
+
+    with qtbot.waitSignal(window.ctx.data.frame_ready, timeout=5000):
+        window.ui.arduinoPanel.ui.buttonConnect.click()
+
+    assert combo.currentText() == stored
+    assert window.ctx.detector.pdtia_id == stored
+
+
+def test_picking_a_pdtia_id_in_the_selector_writes_it_to_the_arduino(connected) -> None:
+    combo = connected.ui.detectorPanel.ui.comboPdtiaId
+    combo.setCurrentIndex(combo.count() - 1)
+    assert connected.ctx.simulation.arduino.pdtia_id == combo.currentText()
 
 
 # ---- inline acquisition settings --------------------------------------------------------------
@@ -892,7 +920,8 @@ def test_changes_are_persisted_after_the_start_up_checks(qtbot, config, persiste
 GERMAN_CHARS = re.compile(r"[äöüÄÖÜß]")
 GERMAN_WORDS = re.compile(
     r"\b(Verbinden|Verbunden|Trennen|Getrennt|Nicht|Bitte|Fehler|Messung|Keine?|Gerät|Sitzung"
-    r"|fehlgeschlagen|Abgebrochen|Punkte|Warnung|Ergebnis|Leistung|Polarisator)\b"
+    r"|fehlgeschlagen|Abgebrochen|Punkte|Warnung|Ergebnis|Leistung|Polarisator|Kennlinie|Ziel"
+    r"|Stufe|Winkel|Detektor|Kalibrierung|Datei|Speichern)\b"
 )
 INFRA_DIR = UI_DIR.parent / "infrastructure"
 PANEL_SOURCES = sorted((UI_DIR / "widgets" / "panels").glob("*_panel.py"))
@@ -902,11 +931,21 @@ CHECKED_SOURCES = [
     UI_DIR / "common" / "session_prompts.py",
     UI_DIR / "context.py",
     UI_DIR / "widgets" / "tab_host.py",
+    UI_DIR / "guide.py",
     *PANEL_SOURCES,
     *sorted((UI_DIR / "controllers").glob("*.py")),
     INFRA_DIR / "qt_threads.py",
     *sorted((INFRA_DIR / "devices").glob("*.py")),
 ]
+# The German-literal check covers every module of the package except the generated Designer
+# modules (their texts come from the .ui files, which the config syncs).
+ALL_SOURCES = sorted(
+    path
+    for path in UI_DIR.parent.rglob("*.py")
+    if not (
+        path.parent.name == "pyqt" and (path.name.startswith("ui_") or path.name.endswith("_ui.py"))
+    )
+)
 
 
 def _string_literals(path: Path) -> list[str]:
@@ -926,8 +965,8 @@ def _string_literals(path: Path) -> list[str]:
     ]
 
 
-@pytest.mark.parametrize("path", CHECKED_SOURCES, ids=lambda p: p.name)
-def test_no_german_string_literal_is_left_in_the_window_and_the_controllers(path: Path) -> None:
+@pytest.mark.parametrize("path", ALL_SOURCES, ids=lambda p: str(p.relative_to(UI_DIR.parent)))
+def test_no_german_string_literal_is_left_in_the_package(path: Path) -> None:
     for literal in _string_literals(path):
         assert not GERMAN_CHARS.search(literal), f"{path.name}: {literal!r}"
         assert not GERMAN_WORDS.search(literal), f"{path.name}: {literal!r}"
@@ -1005,6 +1044,7 @@ FORM_ROOTS = {
     "readout_panel": lambda w: w.ui.readoutPanel,
     "measurement_panel": lambda w: w.ui.measurementPanel,
     "save_panel": lambda w: w.ui.savePanel,
+    "guide_panel": lambda w: w.ui.guidePanel,
 }
 TOOLBAR_ACTIONS = (
     "actionAcquisitionSettings",
@@ -1188,7 +1228,7 @@ def test_each_profile_keeps_its_own_layout_keys(qtbot, persistent_env, layout_fi
     assert _stored(layout_file, "window/student/state") is not None
     assert _stored(layout_file, "window/state") is None
 
-    expert = load_config()
+    expert = load_config(profile="expert")
     other = _open(qtbot, expert)
     assert other._layout_key("state") == "window/state"
     other.close()

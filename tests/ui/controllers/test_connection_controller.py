@@ -95,19 +95,21 @@ def test_disconnecting_resets_all_rows_and_tells_the_tabs(online, record) -> Non
 
 def test_adc_saturation_flips_the_detector_row_once_per_change(online, record) -> None:
     ctx = online
-    ctx.data.intensity_updated.emit(1.0)  # the simulated first frame may already be saturated
+    ctx.data.calibration_voltage_updated.emit(
+        1.0
+    )  # the simulated first frame may already be saturated
     rows = record(ctx.connection.row_state_changed)
 
-    ctx.data.intensity_updated.emit(2.4)
-    ctx.data.intensity_updated.emit(2.4)
+    ctx.data.calibration_voltage_updated.emit(2.4)
+    ctx.data.calibration_voltage_updated.emit(2.4)
     assert len(rows) == 1
     assert rows.last()[:2] == (ROW_DETECTOR, LED_WARN)
 
-    ctx.data.intensity_updated.emit(1.0)
+    ctx.data.calibration_voltage_updated.emit(1.0)
     assert rows.last()[:2] == (ROW_DETECTOR, LED_OK)
     assert len(rows) == 2
 
-    ctx.data.intensity_updated.emit(float("nan"))
+    ctx.data.calibration_voltage_updated.emit(float("nan"))
     assert len(rows) == 2
 
 
@@ -121,12 +123,12 @@ def test_the_poll_rate_is_shown_only_while_connected_and_unsaturated(
     with qtbot.waitSignal(ctx.data.frame_ready, timeout=5000):
         ctx.connection.connect_port(port)
     rows.calls.clear()
-    ctx.data.intensity_updated.emit(1.0)
+    ctx.data.calibration_voltage_updated.emit(1.0)
     ctx.data.poll_rate_updated.emit(9.5)
     assert rows.last()[1] == LED_OK
     assert "9.5" in rows.last()[2]
 
-    ctx.data.intensity_updated.emit(2.4)
+    ctx.data.calibration_voltage_updated.emit(2.4)
     rows.calls.clear()
     ctx.data.poll_rate_updated.emit(9.5)
     assert len(rows) == 0
@@ -191,6 +193,16 @@ def test_the_link_dropping_triggers_reconnect_states_then_permanent_loss(
     assert status.calls[-1][0] == "error"
 
 
+def test_a_restarted_firmware_warns_that_the_zero_is_lost(online, record) -> None:
+    ctx = online
+    status = record(ctx.status.message)
+    lost = record(ctx.connection.zero_lost)
+    persist = record(ctx.connection.persist_requested)
+    ctx.data.encoder_zero_lost.emit()
+    assert len(lost) == 1 and len(persist) == 1
+    assert status.last() == ("warning", ctx.config.message("connection.zero_lost"))
+
+
 def test_zeroing_the_sample_encoder_reports_success(online, record) -> None:
     ctx = online
     status = record(ctx.status.message)
@@ -223,3 +235,24 @@ def test_stream_sources_are_only_configured_while_connected(ctx, port, qtbot) ->
     with qtbot.waitSignal(ctx.data.frame_ready, timeout=5000):
         ctx.connection.connect_port(port)
     assert ctx.connection.set_stream_sources({"ENC:BOTH", "ADC"})
+
+
+def test_a_dim_beam_and_the_tared_voltage_do_not_flag_saturation(online, record) -> None:
+    ctx = online
+    ctx.data.calibration_voltage_updated.emit(1.0)
+    rows = record(ctx.connection.row_state_changed)
+    ctx.data.calibration_voltage_updated.emit(0.003)  # dark reading near 0 V
+    ctx.data.intensity_updated.emit(0.0)  # the tared, clipped voltage is not judged at all
+    assert not any(r[1] == LED_WARN for r in rows.calls)
+
+
+def test_the_pdtia_voltage_is_not_judged_while_the_pm400_measures(online, record) -> None:
+    ctx = online
+    ctx.data.calibration_voltage_updated.emit(2.4)  # saturated
+    rows = record(ctx.connection.row_state_changed)
+    ctx.pm400.refresh_resources()
+    assert ctx.pm400.connect_resource("USB0::0x1313::0x8078::MOCK00001::INSTR")
+    assert rows.last()[:2] == (ROW_DETECTOR, LED_OK)  # the switch clears the flag
+    rows.calls.clear()
+    ctx.data.calibration_voltage_updated.emit(2.4)
+    assert not any(r[1] == LED_WARN for r in rows.calls)

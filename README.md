@@ -29,7 +29,7 @@ Experiments supported out of the box: Malus's Law, Brewster's angle, and wave pl
 
 | Component            | Role                                                      | Interface         |
 | -------------------- | --------------------------------------------------------- | ----------------- |
-| Arduino Nano ESP32   | SCPI 2.1.0 host — runs firmware in `src_arduino/`         | USB serial        |
+| Arduino Nano ESP32   | SCPI 2.2.0 host — runs firmware in `src_arduino/`         | USB serial        |
 | AS5048A (encoder A)  | 14-bit magnetic rotary encoder — sample/polariser stage   | SPI → Arduino     |
 | AS5048A (encoder B)  | 14-bit magnetic rotary encoder — detector/analyser arm    | SPI → Arduino     |
 | ADS1220              | 24-bit delta-sigma ADC — photodiode transimpedance output | SPI → Arduino     |
@@ -138,6 +138,12 @@ polarisation-ui --debug-only
 
 The main window has the device panels (Arduino, sample and detector stage, KDC101, detector PD-TIA/PM400) in the left dock, the live readouts with the gain buttons, measurement control and saving in the right dock, the experiment tabs in the centre and the event log at the bottom. Docks can be collapsed from the toolbar; the layout is remembered per profile, F11 toggles full screen. The toolbar switches between the `Experte` and `Praktikum` profiles at run time (devices are reconnected). Select the serial port of the Arduino Nano ESP32 in the Arduino panel and click Verbinden; the default baud rate is 115200.
 
+**Photodetector id.** The Arduino stores the id of the PD-TIA it is wired to in its flash (firmware ≥ 2.2.0, `CONF:PDTIA:ID`). On connect the detector panel selects that PD-TIA and its newest calibration profile (from `~/.config/polarisation-ui/detector_profiles` or the profiles shipped in `polarisation_ui/calibrations/`; a user file of the same name wins); picking another PD-TIA while connected writes it to the Arduino. The ids on offer come from `pdtia.device_ids` in `config.json`.
+
+**Dark current (Dunkelstrom nullen).** With the detector covered, one tare measures the dark offset of all four PD-TIA gain stages in a row: it switches to each stage, waits `pdtia.dark_tare.settle_ms` for the amplifier to settle, averages `pdtia.dark_tare.samples_per_gain` readings and finally returns to the previous stage (AUTO gain pauses meanwhile). From then on the offset of the active stage is subtracted, so a manual or AUTO gain change needs no new tare. _Offset zurücksetzen_ clears all stages.
+
+**Student guide (Anleitung).** The toolbar action _Anleitung_ shows a step-by-step guide at the top of the right dock, where status messages cannot cover it. It names the active experiment and the step ("Malus · Schritt 4 von 9"), explains it, says what comes next and lists the problems that matter for this experiment: a dropped or lost Arduino link, a saturated detector, an encoder fault, a missing motorised polariser, a missing power calibration (Ellipsometrie) or unsaved points of another experiment. Steps: connect the Arduino, choose the group, choose the experiment tab, the setup of that experiment (photodetector, dark current, zero of the stages — only where the experiment needs it), start, record points, stop, save. The program stays open between experiments: after saving, the next tab asks for its own zero again where it needs one, while the connection, group, detector and dark current carry over, and _Ablauf_ unfolds the checklist and the state of every experiment of the session (saved, unsaved, not measured, waiting for a device). The controls of the current step get a frame and a light tint in the system highlight colour; _Zeigen_ opens the dock or tab page of that control, scrolls to it and shows the hint beside it, and _Überspringen_ skips an optional setup step for the current experiment. The guide follows the application state, so it never blocks anything. It is on in the `Praktikum` profile and off in `Experte` (`guide.enabled`).
+
 ### Hardware-Free Testing (Developer Mode)
 
 Run the mock Arduino simulator in one terminal:
@@ -175,7 +181,7 @@ The application is configured via `polarisation_ui/config.json`. German UI strin
 | Key path                            | Type   | Default                           | Description                                             |
 | ----------------------------------- | ------ | --------------------------------- | ------------------------------------------------------- |
 | `application.name`                  | string | `"Polarisation UI"`               | Application name (log files, Qt application name)       |
-| `application.profile`               | string | `"expert"`                        | Start profile: `expert` or `student` (Praktikum)        |
+| `application.profile`               | string | `"student"`                       | Start profile: `expert` or `student` (Praktikum)        |
 | `application.window_mode`           | string | `"maximized"`                     | Start mode: `maximized`, `fullscreen` or `normal`       |
 | `debug.level_default`               | string | `"info"`                          | Log level: `verbose`, `info`, `error`, `off`            |
 | `connection.max_retry_attempts`     | int    | `10`                              | Serial reconnect attempts before giving up              |
@@ -186,9 +192,13 @@ The application is configured via `polarisation_ui/config.json`. German UI strin
 | `acquisition.samp_averages`         | int    | `5`                               | Circular average window for sample angle                |
 | `acquisition.sample_stage_inverted` | bool   | `true`                            | Invert Encoder A direction                              |
 | `acquisition.spike_filter_enabled`  | bool   | `false`                           | Drop readings that jump more than `spike_max_delta_deg` |
+| `pdtia.dark_tare.samples_per_gain`  | int    | `10`                              | Readings averaged per gain stage in a dark tare         |
+| `pdtia.dark_tare.settle_ms`         | int    | `300`                             | Wait after each gain switch before averaging            |
 | `save.base_folder`                  | string | `"Polarisation"`                  | Root export folder name                                 |
+| `save.weekday_names`                | list   | `["Mo", "Di", …, "So"]`           | Weekday prefix of the group folder (Monday to Sunday)   |
+| `guide.enabled`                     | bool   | `false` (`true` for `student`)    | Show the student guide at startup                       |
 
-Further sections: `ui.<form>` holds the German texts of every Designer form by object name, `messages.<area>` the status and error texts, `profiles.<name>` the tabs and widgets a profile hides (`hidden_tabs`, `hidden_widgets`), the docks it closes at startup but keeps available (`closed_docks`) plus text `overrides`, and `plot_colors` the curve colours (plot backgrounds follow the system light/dark palette). After editing texts, run `polarisation_ui/pyqt/pyuic.sh` so the Designer forms show them too.
+Further sections: `ui.<form>` holds the German texts of every Designer form by object name, `messages.<area>` the status and error texts, `guide.experiments` the setup steps and problems of each experiment, `guide.targets` / `guide.tab_targets` / `guide.issue_targets` the controls each guide step or problem frames (`"<root>.<objectName>"`, texts in `ui.guide_panel`), `profiles.<name>` the tabs and widgets a profile hides (`hidden_tabs`, `hidden_widgets`), the docks it closes at startup but keeps available (`closed_docks`) plus text `overrides`, and `plot_colors` the curve colours (plot backgrounds follow the system light/dark palette). After editing texts, run `polarisation_ui/pyqt/pyuic.sh` so the Designer forms show them too.
 
 **Design check without hardware or devices:** `python -m polarisation_ui.pyqt.preview <form> --watch` shows a Designer form with the configured texts (no argument: choose the form in a dialog) and reloads it when the `.ui` file or `config.json` is saved. It needs only PySide6 and loads nothing from the infrastructure layer. Qt Creator opens `pyproject.toml` as a Python project (`[tool.pyside6-project]`); _Run_ starts this preview. Add new forms to that file list.
 
@@ -232,7 +242,7 @@ The application is organised into three strictly separated layers:
 ### Data Flow
 
 ```ascii
-Arduino Nano ESP32 (SCPI 2.1.0 over USB serial)
+Arduino Nano ESP32 (SCPI 2.2.0 over USB serial)
   ↓
 DualEncoderArduino  ← parses SCPI responses, drives ADCClient
   ↓
@@ -249,7 +259,7 @@ Controllers → MainWindow panels, PlotTabBase subclasses (MalusTab, BrewsterTab
 
 ### Testing
 
-The test suite runs against `MockArduino` — a PTY-based SCPI 2.1.0 simulator that produces Malus-law-correct intensity without real hardware.
+The test suite runs against `MockArduino` — a PTY-based SCPI 2.2.0 simulator that produces Malus-law-correct intensity without real hardware.
 
 ```bash
 # All tests

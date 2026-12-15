@@ -25,6 +25,7 @@ from PySide6.QtCore import QMutex, QMutexLocker, Signal, Slot
 from PySide6.QtWidgets import QHeaderView, QTableWidgetItem, QWidget
 
 from polarisation_ui.core.detector import point_power
+from polarisation_ui.core.exceptions import KDC101Error
 from polarisation_ui.core.formatting import (
     export_angle,
     export_intensity,
@@ -35,10 +36,11 @@ from polarisation_ui.core.formatting import (
 from polarisation_ui.core.models import Frame, MalusPoint, TabExport
 from polarisation_ui.core.utils import windowed_average_intensity
 from polarisation_ui.infrastructure.config import AppConfig
+from polarisation_ui.infrastructure.logging import Debug
 from polarisation_ui.infrastructure.qt_threads import KDCSweepWorker
 from polarisation_ui.pyqt.ui_waveplate_tab import Ui_WaveplateTab
 from polarisation_ui.ui.i18n import apply_strings
-from polarisation_ui.ui.widgets.plot_tab_base import ConnState, PlotTabBase
+from polarisation_ui.ui.widgets.plot_tab_base import ConnState, PlotTabBase, stop_kdc_sweep
 from polarisation_ui.ui.widgets.tab_title import TabTitle
 from polarisation_ui.ui.widgets.vscroll import lock_vertical_scroll
 
@@ -136,6 +138,10 @@ class WaveplateTab(PlotTabBase):
         self._ui.buttonClear.setEnabled(True)
         self._on_table_selection_changed()
         self._update_sweep_button_state()
+
+    def shutdown(self) -> None:
+        """Abort a running sweep and wait for its thread before the stage is released."""
+        stop_kdc_sweep(self._sweep_worker, self._kdc)
 
     def on_measurement_stopped(self) -> None:
         """Abort any running sweep and disable point/sweep controls."""
@@ -247,13 +253,15 @@ class WaveplateTab(PlotTabBase):
             now = time.monotonic()
             if now - self._kdc_last_poll_ts >= self._KDC_POLL_INTERVAL_S:
                 try:
-                    self._kdc_pos_cache = self._kdc.get_position_deg()
-                    self._kdc_last_poll_ts = now
-                except Exception as exc:  # noqa: BLE001
+                    # Non-blocking: None while a sweep holds the stage (keep the cached value).
+                    pos = self._kdc.get_position_deg_nowait()
+                except KDC101Error as exc:
                     # Non-critical: keep showing the cached value on transient errors.
-                    from polarisation_ui.infrastructure.logging import Debug
-
                     Debug.warning(f"WaveplateTab: KDC position read failed: {exc}")
+                else:
+                    if pos is not None:
+                        self._kdc_pos_cache = pos
+                        self._kdc_last_poll_ts = now
             if self._kdc_pos_cache is not None:
                 self._ui.valueKdcPosition.setText(
                     self.config.text(
@@ -287,6 +295,7 @@ class WaveplateTab(PlotTabBase):
         self._sweep_worker = KDCSweepWorker(
             kdc=self._kdc,
             read_average=self._compute_average_safe,
+            average_window_ms=_AVERAGE_WINDOW_MS,
             start_deg=self._ui.spinSweepStart.value(),
             end_deg=self._ui.spinSweepEnd.value(),
             step_deg=self._ui.spinSweepStep.value(),
@@ -294,7 +303,7 @@ class WaveplateTab(PlotTabBase):
         )
         self._sweep_worker.point_scanned.connect(self._on_sweep_point)
         self._sweep_worker.progress.connect(self._on_sweep_progress)
-        self._sweep_worker.finished.connect(self._on_sweep_finished)
+        self._sweep_worker.completed.connect(self._on_sweep_finished)
         self._sweep_worker.failed.connect(self._on_sweep_failed)
         self._sweep_worker.log.connect(lambda msg: self.status_message.emit("info", msg))
         self._ui.buttonStartSweep.setEnabled(False)
