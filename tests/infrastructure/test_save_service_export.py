@@ -125,3 +125,32 @@ def test_save_tab_export_creates_parent_dirs(tmp_path):
         saved_at=datetime.now(),
     )
     assert csv_path.exists()
+
+
+def test_sidecar_tables_are_written_next_to_the_csv_and_named_in_the_metadata(tmp_path):
+    exp = TabExport(
+        filename_hint="spectral_ellipsometry",
+        columns=["a"],
+        rows=[["1"]],
+        metadata={},
+        sidecars={"spectra": (["scan", "500.0"], [["1", "42"], ["2", "43"]])},
+    )
+    path = tmp_path / "messung_x_A.csv"
+    save_tab_export(
+        path, exp, group_letter="A", suffix="", power_cal_meta={}, saved_at=datetime(2026, 1, 1)
+    )
+    sidecar = tmp_path / "messung_x_A_spectra.csv"
+    assert sidecar.read_text(encoding="utf-8").splitlines() == ["scan,500.0", "1,42", "2,43"]
+    meta = json.loads((tmp_path / "messung_x_A_metadata.json").read_text(encoding="utf-8"))
+    assert meta["sidecar_files"] == {"spectra": "messung_x_A_spectra.csv"}
+
+
+def test_an_export_without_sidecars_writes_no_extra_files(tmp_path):
+    exp = TabExport(filename_hint="malus", columns=["a"], rows=[["1"]], metadata={})
+    path = tmp_path / "m.csv"
+    save_tab_export(
+        path, exp, group_letter="A", suffix="", power_cal_meta={}, saved_at=datetime(2026, 1, 1)
+    )
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["m.csv", "m_metadata.json"]
+    meta = json.loads((tmp_path / "m_metadata.json").read_text(encoding="utf-8"))
+    assert "sidecar_files" not in meta

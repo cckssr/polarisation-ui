@@ -182,3 +182,6 @@ class TabExport:
     rows: list[list[str]]
     metadata: dict[str, object]
     filename_tokens: list[str] = field(default_factory=list)
+    # Extra tables written next to the main CSV as ``<stem>_<name>.csv``: name -> (columns, rows).
+    # Used for bulky raw data (e.g. the spectra of a spectroscopic scan).
+    sidecars: dict[str, tuple[list[str], list[list[str]]]] = field(default_factory=dict)

@@ -239,12 +239,12 @@ def _fresnel_rp(n_i: NDArray, cos_i: NDArray, n_j: NDArray, cos_j: NDArray) -> N
 
 def psi_delta_three_phase(
     aoi_deg: float | NDArray,
-    wavelength_nm: float,
+    wavelength_nm: float | NDArray,
     thickness_nm: float | NDArray,
     n_film: float | NDArray,
     k_film: float | NDArray,
-    n_sub: float,
-    k_sub: float,
+    n_sub: float | NDArray,
+    k_sub: float | NDArray,
     n_ambient: float = 1.0,
 ) -> tuple[NDArray, NDArray]:
     """Forward 3-phase (ambient/film/substrate) model: (Psi, Delta) in degrees.
@@ -259,7 +259,8 @@ def psi_delta_three_phase(
     k_sub) result regardless of the film's own optical constants — a known
     identity of the Airy thin-film formula — which is why fitting a series
     with the film's thickness pinned at 0 is a valid way to sanity-check
-    against ``n_k_two_phase``.
+    against ``n_k_two_phase``. The wavelength and the substrate constants may be arrays as well
+    (a spectrum, with a dispersive substrate), which the spectroscopic fit uses.
 
     Returns:
         (psi_deg, delta_deg) with delta_deg wrapped to [0, 360).
@@ -267,7 +268,7 @@ def psi_delta_three_phase(
     theta0 = np.radians(np.asarray(aoi_deg, dtype=float))
     n0 = complex(n_ambient, 0.0)
     n1 = np.asarray(n_film, dtype=float) - 1j * np.asarray(k_film, dtype=float)
-    n2 = complex(n_sub, -k_sub)
+    n2 = np.asarray(n_sub, dtype=float) - 1j * np.asarray(k_sub, dtype=float)
 
     sin0 = np.sin(theta0)
     cos0 = np.cos(theta0)
@@ -281,7 +282,8 @@ def psi_delta_three_phase(
     r_s12 = _fresnel_rs(n1, cos1, n2, cos2)
     r_p12 = _fresnel_rp(n1, cos1, n2, cos2)
 
-    beta = 2.0 * np.pi * (np.asarray(thickness_nm, dtype=float) / wavelength_nm) * n1 * cos1
+    wavelength = np.asarray(wavelength_nm, dtype=float)
+    beta = 2.0 * np.pi * (np.asarray(thickness_nm, dtype=float) / wavelength) * n1 * cos1
     exp_term = np.exp(-2j * beta)
 
     r_s = (r_s01 + r_s12 * exp_term) / (1.0 + r_s01 * r_s12 * exp_term)

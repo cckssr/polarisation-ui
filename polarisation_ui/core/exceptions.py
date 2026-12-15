@@ -61,3 +61,18 @@ class PM400Error(Exception):
     """Raised when PM400 power meter communication fails."""
 
     pass
+
+
+class SpectrometerError(Exception):
+    """Raised when the spectrometer (or its acquisition job) fails.
+
+    ``key`` names the German text under ``messages.spectrometer`` and ``fmt`` holds its format
+    arguments, so the UI shows a translated message while logs keep the plain key.
+    """
+
+    def __init__(self, key: str, **fmt: object) -> None:
+        """Store the message key and its format arguments."""
+        self.key = key
+        self.fmt = fmt
+        detail = ", ".join(f"{k}={v}" for k, v in fmt.items())
+        super().__init__(f"{key}: {detail}" if detail else key)

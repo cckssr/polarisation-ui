@@ -6,6 +6,7 @@ free of PySide6 imports.
 
 import dataclasses
 import math
+import threading
 import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING
@@ -23,7 +24,12 @@ from polarisation_ui.core.detector_crosscheck import (
     DetectorComparisonPoint,
     evaluate_detector_comparison,
 )
-from polarisation_ui.core.exceptions import ActuatorError, KDC101Error, PM400Error
+from polarisation_ui.core.exceptions import (
+    ActuatorError,
+    KDC101Error,
+    PM400Error,
+    SpectrometerError,
+)
 from polarisation_ui.core.gain_crosscheck import (
     GainCrossCheckLevel,
     evaluate_gain_crosscheck,
@@ -31,10 +37,17 @@ from polarisation_ui.core.gain_crosscheck import (
 from polarisation_ui.core.nd_filter import analyse_nd_scan, power_at_position
 from polarisation_ui.core.nd_linearity import BACKWARD, FORWARD, NDLinearityScan
 from polarisation_ui.core.power_calibration import GainCalibration, PowerCalibrationProfile
+from polarisation_ui.core.spectrometer import DarkPolicy, DarkSpectrum
 from polarisation_ui.core.utils import interp_monotonic, linear_angle_grid
 from polarisation_ui.infrastructure.config import default_config
 from polarisation_ui.infrastructure.device_manager import GoniometerDeviceManager
 from polarisation_ui.infrastructure.logging import Debug
+from polarisation_ui.infrastructure.spectro_engine import (
+    AnalyserStage,
+    ScanPlan,
+    SpectroEngine,
+    SpectroSettings,
+)
 
 if TYPE_CHECKING:
     from polarisation_ui.core.models import Frame
@@ -1818,3 +1831,169 @@ class PM400PollWorker(QThread):
                 consecutive_failures = 0
                 self.power_read.emit(power_W)
             self.msleep(int(self._POLL_INTERVAL_S * 1000))
+
+
+# ==================== Spectrometer (spectroscopic ellipsometry) ====================
+
+
+def _as_spectrometer_error(exc: Exception) -> SpectrometerError:
+    """Every failure of a spectrometer job as a SpectrometerError (unexpected ones are logged)."""
+    if isinstance(exc, SpectrometerError):
+        return exc
+    if isinstance(exc, KDC101Error):
+        return SpectrometerError("stage_failed", error=exc)
+    Debug.error(f"Spectrometer job failed unexpectedly: {exc}", exc_info=True)
+    return SpectrometerError("job_failed", error=exc)
+
+
+class BackgroundJob(QThread):
+    """Runs one blocking job off the main thread (dark spectrum, auto-integration, model fit).
+
+    ``job(cancel, report)`` gets a cancel event and a callback that emits :attr:`step`; its return
+    value is emitted by :attr:`succeeded`, an exception by :attr:`failed` (as SpectrometerError).
+    """
+
+    step = Signal(object)  # job-defined progress payload
+    succeeded = Signal(object)
+    failed = Signal(object)  # SpectrometerError
+
+    def __init__(
+        self,
+        job: Callable[[threading.Event, Callable[[object], None]], object],
+        parent=None,
+    ) -> None:
+        """Store the job; :meth:`start` runs it."""
+        super().__init__(parent)
+        self._job = job
+        self._cancel = threading.Event()
+
+    def cancel(self) -> None:
+        """Ask the job to stop at its next check."""
+        self._cancel.set()
+
+    def run(self) -> None:
+        """Run the job and report its result or failure."""
+        try:
+            result = self._job(self._cancel, self.step.emit)
+        except Exception as exc:
+            self.failed.emit(_as_spectrometer_error(exc))
+        else:
+            self.succeeded.emit(result)
+
+
+class SpectrometerLiveWorker(QThread):
+    """Takes spectra continuously for the live view until :meth:`stop` is called.
+
+    The settings, the dark policy and the current dark are read from the providers before every
+    acquisition, so changes apply to the next spectrum. With automatic darks a due dark is taken
+    in between (:attr:`dark_taken`).
+    """
+
+    spectrum_ready = Signal(object)  # Spectrum
+    dark_taken = Signal(object)  # DarkSpectrum
+    failed = Signal(object)  # SpectrometerError
+
+    def __init__(
+        self,
+        engine: SpectroEngine,
+        settings: Callable[[], SpectroSettings],
+        policy: Callable[[], DarkPolicy],
+        dark: Callable[[], "DarkSpectrum | None"],
+        interval_ms: int = 100,
+        parent=None,
+    ) -> None:
+        """Store the engine and the providers; :meth:`start` begins the loop."""
+        super().__init__(parent)
+        self._engine = engine
+        self._settings = settings
+        self._policy = policy
+        self._dark = dark
+        self._interval_s = max(0, interval_ms) / 1000.0
+        self._stop = threading.Event()
+        self._own_dark: DarkSpectrum | None = None  # newer than the provider's until it catches up
+
+    def stop(self) -> None:
+        """End the loop after the running acquisition."""
+        self._stop.set()
+
+    def _current_dark(self) -> "DarkSpectrum | None":
+        provided = self._dark()
+        own = self._own_dark
+        if own is not None and (provided is None or own.timestamp_s > provided.timestamp_s):
+            return own
+        return provided
+
+    def run(self) -> None:
+        """Acquire until stopped; a failure ends the loop."""
+        try:
+            policy = self._policy()
+            self._engine.set_light(policy, on=True)
+            while not self._stop.is_set():
+                settings, policy = self._settings(), self._policy()
+                if policy.automatic:
+                    dark = self._current_dark()
+                    fresh = self._engine.refresh_dark(dark, settings, policy, required=False)
+                    if fresh is not None and fresh is not dark:
+                        self._own_dark = fresh
+                        self.dark_taken.emit(fresh)
+                    if self._stop.is_set():
+                        break
+                self.spectrum_ready.emit(self._engine.acquire(settings))
+                self._stop.wait(self._interval_s)
+        except Exception as exc:
+            self.failed.emit(_as_spectrometer_error(exc))
+
+
+class SpectroScanWorker(QThread):
+    """Analyser scan of the spectroscopic ellipsometry tab (see ``SpectroEngine.run_scan``)."""
+
+    sample_ready = Signal(object)  # SpectralSample
+    dark_taken = Signal(object)  # DarkSpectrum
+    progress = Signal(int, int)
+    homing = Signal()
+    completed = Signal()
+    failed = Signal(object)  # SpectrometerError (key "cancelled" after abort)
+
+    def __init__(
+        self,
+        engine: SpectroEngine,
+        stage: AnalyserStage,
+        plan: ScanPlan,
+        settings: SpectroSettings,
+        policy: DarkPolicy,
+        dark: "DarkSpectrum | None",
+        parent=None,
+    ) -> None:
+        """Store the scan parameters; :meth:`start` runs the scan."""
+        super().__init__(parent)
+        self._engine = engine
+        self._stage = stage
+        self._plan = plan
+        self._settings = settings
+        self._policy = policy
+        self._dark = dark
+        self._cancel = threading.Event()
+
+    def abort(self) -> None:
+        """Stop after the running move or acquisition."""
+        self._cancel.set()
+
+    def run(self) -> None:
+        """Run the scan and report every sample, dark and the outcome."""
+        try:
+            self._engine.run_scan(
+                self._stage,
+                self._plan,
+                self._settings,
+                self._policy,
+                self._dark,
+                on_sample=self.sample_ready.emit,
+                on_dark=self.dark_taken.emit,
+                on_progress=self.progress.emit,
+                on_homing=self.homing.emit,
+                cancel=self._cancel,
+            )
+        except Exception as exc:
+            self.failed.emit(_as_spectrometer_error(exc))
+        else:
+            self.completed.emit()

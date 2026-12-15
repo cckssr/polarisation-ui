@@ -37,6 +37,13 @@ def compose_filename(
     return "_".join(parts)
 
 
+def _write_csv(path: Path, columns: Sequence[str], rows: Sequence[Sequence[str]]) -> None:
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(columns)
+        writer.writerows(rows)
+
+
 def save_tab_export(
     csv_path: Path,
     exp: "TabExport",
@@ -47,7 +54,7 @@ def save_tab_export(
     saved_at: datetime,
     active_detector: str = "pdtia",
 ) -> None:
-    """Write a TabExport to CSV + sibling metadata JSON.
+    """Write a TabExport to CSV + sibling metadata JSON (and its sidecar CSVs, if any).
 
     Does not open any dialogs — the caller must resolve the path first.
     *active_detector* is the detector ("pdtia" or "pm400") that was live when
@@ -58,11 +65,12 @@ def save_tab_export(
     csv_path = Path(csv_path)
     csv_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(csv_path, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.writer(fh)
-        writer.writerow(exp.columns)
-        for row in exp.rows:
-            writer.writerow(row)
+    _write_csv(csv_path, exp.columns, exp.rows)
+    sidecar_files: dict[str, str] = {}
+    for name, (columns, rows) in exp.sidecars.items():
+        sidecar_path = csv_path.with_name(f"{csv_path.stem}_{name}.csv")
+        _write_csv(sidecar_path, columns, rows)
+        sidecar_files[name] = sidecar_path.name
 
     metadata: dict = {
         "saved_at": saved_at.isoformat(),
@@ -74,6 +82,8 @@ def save_tab_export(
         "sensors": SENSOR_DESCRIPTIONS,
         **exp.metadata,
     }
+    if sidecar_files:
+        metadata["sidecar_files"] = sidecar_files
     metadata_path = csv_path.with_name(csv_path.stem + "_metadata.json")
     with open(metadata_path, "w", encoding="utf-8") as fh:
         json.dump(metadata, fh, indent=2)
