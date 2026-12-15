@@ -35,6 +35,7 @@ Experiments supported out of the box: Malus's Law, Brewster's angle, and wave pl
 | ADS1220              | 24-bit delta-sigma ADC — photodiode transimpedance output | SPI → Arduino     |
 | PD-TIA discrete gain | 4-bit GPIO-controlled transimpedance gain stage           | 4× GPIO → Arduino |
 | Thorlabs KDC101      | Motorised rotation stage for automated angle scanning     | USB (pylablib)    |
+| Avantes spectrometer | Detector with collection lens for spectral ellipsometry   | USB or Ethernet   |
 
 The sample and detector stages are mechanically coupled: the detector arm moves at twice the angular velocity of the sample stage (`θ_detector = 2 × θ_sample`), as required by reflection geometry.
 
@@ -86,6 +87,8 @@ tan(Ψ) = √((1+α)/(1-α)) · |tan(P)|,   cos(Δ) = β / √(1-α²)
 
 A rotating-analyser ellipsometer only measures `cos(Δ)`, so the sign of `Δ` is fundamentally undetermined (a compensator would be needed to resolve it) — this is surfaced in the tab and in export metadata, not hidden. `(Ψ, Δ)` at one angle of incidence inverts in closed form to a pseudo refractive index `(n, k)` for a bare sample; a series across several angles of incidence (set by hand, since the sample/detector arm are not motorised) additionally fits a 3-phase ambient/film/substrate model for thickness and film index, reporting alternative thickness solutions where the single-wavelength measurement is periodically ambiguous. See `polarisation_ui/core/ellipsometry.py` for the full derivation and `EllipsometryTab` for the workflow.
 
+**Spectroscopic ellipsometry** applies the same RAE fit to every spectrometer pixel at once: a broadband LED, the fixed polariser, the KDC101-driven analyser and an Avantes spectrometer give `(Ψ(λ), Δ(λ))` per angle of incidence, the pseudo `(n(λ), k(λ))` of a bare sample and, over one or more angles of incidence, a Cauchy film fit (`n(λ) = A + B/λ²`, thickness `d`) on a substrate given as a constant or as an n/k table. The physics lives in `polarisation_ui/core/spectro_ellipsometry.py`.
+
 ---
 
 ## Installation
@@ -118,6 +121,14 @@ pip install -e ".[dev]"
 
 The `dev` extras install `ruff`, `pytest`, `pytest-qt`, and `build`. The mock Arduino simulator is included in editable installs and is used automatically by the test suite.
 
+The spectroscopic ellipsometry tab needs the Avantes driver (`avantes_usb`, extra `spectrometer`). It is not on PyPI; install it from a checkout of the sibling `spectrum-ui` project:
+
+```bash
+pip install -e ../spectrum-ui/avantes-driver
+```
+
+Without it the app runs as before and the tab reports the missing driver when you connect; `--simulate` uses a simulated spectrometer and does not need the driver.
+
 ---
 
 ## Usage
@@ -129,7 +140,7 @@ polarisation-ui
 # Launch the reduced lab-course interface ("Praktikum": no encoder debug, no calibration windows)
 polarisation-ui --profile student
 
-# Run without hardware on simulated devices (Arduino, KDC101, PM400)
+# Run without hardware on simulated devices (Arduino, KDC101, PM400, spectrometer)
 polarisation-ui --simulate
 
 # Launch encoder debug window only (SCPI terminal, diagnostics)
@@ -143,6 +154,19 @@ The main window has the device panels (Arduino, sample and detector stage, KDC10
 **Dark current (Dunkelstrom nullen).** With the detector covered, one tare measures the dark offset of all four PD-TIA gain stages in a row: it switches to each stage, waits `pdtia.dark_tare.settle_ms` for the amplifier to settle, averages `pdtia.dark_tare.samples_per_gain` readings and finally returns to the previous stage (AUTO gain pauses meanwhile). From then on the offset of the active stage is subtracted, so a manual or AUTO gain change needs no new tare. _Offset zurücksetzen_ clears all stages.
 
 **Student guide (Anleitung).** The toolbar action _Anleitung_ shows a step-by-step guide at the top of the right dock, where status messages cannot cover it. It names the active experiment and the step ("Malus · Schritt 4 von 9"), explains it, says what comes next and lists the problems that matter for this experiment: a dropped or lost Arduino link, a saturated detector, an encoder fault, a missing motorised polariser, a missing power calibration (Ellipsometrie) or unsaved points of another experiment. Steps: connect the Arduino, choose the group, choose the experiment tab, the setup of that experiment (photodetector, dark current, zero of the stages — only where the experiment needs it), start, record points, stop, save. The program stays open between experiments: after saving, the next tab asks for its own zero again where it needs one, while the connection, group, detector and dark current carry over, and _Ablauf_ unfolds the checklist and the state of every experiment of the session (saved, unsaved, not measured, waiting for a device). The controls of the current step get a frame and a light tint in the system highlight colour; _Zeigen_ opens the dock or tab page of that control, scrolls to it and shows the hint beside it, and _Überspringen_ skips an optional setup step for the current experiment. The guide follows the application state, so it never blocks anything. It is on in the `Praktikum` profile and off in `Experte` (`guide.enabled`).
+
+### Spectroscopic Ellipsometry (Experte only)
+
+The tab _Spektrale Ellipsometrie_ appears in the `Experte` profile once the spectrometer controller is available; the `Praktikum` profile hides it.
+
+1. **Spektrometer**: _Suchen_ lists USB devices (or the Ethernet device at `spectrometer.host`), _Verbinden_ opens it; _Live-Spektrum_ shows the raw spectrum with the evaluation band and the full-scale line.
+2. **Aufnahme**: integration time and averages by hand, or _Auto-Integration_, which first turns the analyser to the brightest of `spectrometer.auto_integration_angles` and then scales the integration time until the band peak reaches the target fraction of full scale.
+3. **Dunkelspektrum**: a dark spectrum is valid only for the integration time and averages it was taken with and for `spectrometer.dark_max_age_min`. If the LED (or a shutter) is switched by a spectrometer digital output (_Lichtschalter_, `spectrometer.light_output_port`, `light_off_level`), darks are taken automatically: before a scan when due, and every `auto_dark_interval_min` during long scans. Without a light output the dark is taken by hand after a prompt to block the beam.
+4. **Geometrie**: polariser azimuth P, analyser offset (follows P + 90° until edited), ambient index and the angle of incidence, either typed in or taken from the sample encoder after _AOI-Nullpunkt setzen_.
+5. **Analysator-Scan**: needs a started measurement and a connected KDC101; the analyser steps from start to end, a spectrum is recorded per position, and Ψ/Δ update live. Each finished scan becomes a row in the table.
+6. **Auswertung / Modell**: evaluation band and pixel binning; the Cauchy film fit runs in the background over the selected scans with the substrate from a constant or an n/k file (`wavelength_nm, n, k`).
+
+_Speichern_ writes one row per scan and wavelength (Ψ, Δ, pseudo n/k, fit quality) and a sidecar `<file>_spectra.csv` with every raw and dark spectrum, so the evaluation can be repeated offline. Δ is only known up to its sign; the export metadata says so.
 
 ### Hardware-Free Testing (Developer Mode)
 
@@ -254,7 +278,7 @@ Qt signals: angles_updated, intensity_updated, diagnostics_updated,
             error_occurred, retry_connecting, reconnect_succeeded,
             connection_lost, measurement_started/stopped
   ↓
-Controllers → MainWindow panels, PlotTabBase subclasses (MalusTab, BrewsterTab, WaveplateTab, EllipsometryTab, PowerDriftTab)
+Controllers → MainWindow panels, PlotTabBase subclasses (MalusTab, BrewsterTab, WaveplateTab, EllipsometryTab, PowerDriftTab, SpectralEllipsometryTab)
 ```
 
 ### Testing
@@ -294,9 +318,9 @@ polarisation-ui/
 │   │   └── modules/          # HostModule protocol + ModuleRegistry singleton
 │   ├── pyqt/                 # Qt Designer forms (*.ui), generated ui_*.py, pyuic.sh, preview
 │   └── ui/                   # PySide6 windows, controllers, panels, tabs, profiles
-│       ├── controllers/      # Connection, KDC101, PM400, detector, measurement, session
+│       ├── controllers/      # Connection, KDC101, PM400, spectrometer, detector, measurement, session
 │       ├── widgets/panels/   # Dock panels (one Designer form each)
-│       └── widgets/tabs/     # Experiment tabs: malus, brewster, waveplate, ellipsometry, power drift
+│       └── widgets/tabs/     # Experiment tabs: malus, brewster, waveplate, ellipsometry, power drift, spectral ellipsometry
 ├── calibration_tool/         # Sibling app — KDC101 encoder calibration
 ├── src_arduino/              # PlatformIO firmware (Arduino Nano ESP32)
 ├── tests/                    # pytest suite
@@ -340,6 +364,7 @@ Version is kept in sync across three files automatically:
 - **Brewster's Angle** tab — sample scan, intensity vs. angle display, p/s polarisation selection
 - **Wave Plate (λ/4, λ/2)** tab — KDC101-driven automated angle sweep; records averaged intensity vs. waveplate angle; exports with `qwp`/`hwp` filename token and sweep metadata
 - **Ellipsometry** tab — rotating-analyser ellipsometry (RAE): manual or KDC101-driven analyser sweep at a hand-set angle of incidence, live `I(A) = I₀(1 + α·cos2A + β·sin2A)` fit → (Ψ, Δ) per AOI, multi-AOI series with pseudo-(n, k), and a bare-substrate / film-on-substrate optical-model fit (see [Ellipsometry](#ellipsometry) below)
+- **Spectroscopic ellipsometry** tab (Experte) — Avantes spectrometer as detector, KDC101-driven analyser scan, Ψ(λ)/Δ(λ), pseudo n(λ)/k(λ), Cauchy film fit, automatic dark spectra through a spectrometer digital output, auto integration, raw-spectra export (see [Spectroscopic Ellipsometry](#spectroscopic-ellipsometry-experte-only))
 - **KDC101 motorised stage** — pylablib driver (`KDC101Polariser`): connect by serial number, home, move_to, get_position_deg, enable; `KDC101ModuleAdapter` wires it into `ModuleRegistry`; `MockKDC101Polariser` for headless tests
 - **Plot-Tab extensibility** — `PlotTabBase` + `TabRegistry`; new experiments register as subclasses in `ui/widgets/tabs/`
 - **Session journal** — append-only CSV autosave with `fsync` for crash-safe data recovery

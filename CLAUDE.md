@@ -8,14 +8,15 @@ PySide6 desktop app for a **polarisation / Malus-law goniometer bench** built ar
 
 Hardware surface (fixed — no sensors beyond these are planned):
 
-| Role                 | Device                                                           | Transport               |
-| -------------------- | ---------------------------------------------------------------- | ----------------------- |
-| Sample angle         | AS5048A #A (14-bit magnetic encoder)                             | SPI → Arduino           |
-| Detector-arm angle   | AS5048A #B                                                       | SPI → Arduino           |
-| Intensity (PD-TIA)   | ADS1220 24-bit ADC                                               | SPI → Arduino           |
-| PD-TIA discrete gain | 4 GPIO lines, high/low combinations                              | Arduino GPIO            |
-| Polariser rotation   | Thorlabs KDC101 + PRM1-Z8                                        | USB (pylablib)          |
-| ND-filter wheel      | Axial variable ND + stepper, ESP32 + DRV8825 (`src_nd_stepper/`) | USB serial (SCPI-style) |
+| Role                 | Device                                                           | Transport                                 |
+| -------------------- | ---------------------------------------------------------------- | ----------------------------------------- |
+| Sample angle         | AS5048A #A (14-bit magnetic encoder)                             | SPI → Arduino                             |
+| Detector-arm angle   | AS5048A #B                                                       | SPI → Arduino                             |
+| Intensity (PD-TIA)   | ADS1220 24-bit ADC                                               | SPI → Arduino                             |
+| PD-TIA discrete gain | 4 GPIO lines, high/low combinations                              | Arduino GPIO                              |
+| Polariser rotation   | Thorlabs KDC101 + PRM1-Z8                                        | USB (pylablib)                            |
+| ND-filter wheel      | Axial variable ND + stepper, ESP32 + DRV8825 (`src_nd_stepper/`) | USB serial (SCPI-style)                   |
+| Spectrometer         | Avantes spectrometer + collection lens (spectral ellipsometry)   | USB or Ethernet (`avantes_usb`, optional) |
 
 `calibration_tool/` is a sibling PySide6 app using a KDC101 reference stage to calibrate AS5048A eccentricity/ellipticity errors.
 
@@ -44,7 +45,7 @@ The UI follows the cross-project skill **`pyside-designer-ui`** (`~/.claude/skil
 - **Workflow for a form change:** edit the `.ui` → add strings to `config.json` → `polarisation_ui/pyqt/pyuic.sh <form>` (syncs the config texts into the `.ui`, regenerates `ui_<form>.py`) → wire signals. `.venv/bin/python -m polarisation_ui.pyqt.preview <form> --watch` shows a form without logic; it imports nothing from `infrastructure/` (promoted panels are built from their own form, pyqtgraph plots become placeholders) and must stay that way (`tests/ui/test_designer_forms.py`). Qt Creator opens `pyproject.toml` as a Python project (`[tool.pyside6-project]`, every `.ui` must be listed there); its Run starts the preview, which asks for a form and reloads on save. `tests/ui/test_designer_forms.py` fails when a form and the config drift apart.
 - **Config access:** `infrastructure/config.py` — `load_config(path=None, overrides=None, profile=None) -> AppConfig`, `default_config()` (cached); widgets and dialogs take `config: AppConfig | None = None`. `import_config()` is a deprecated shim.
 - **Plots** take background/foreground from the window palette (`ui/plot_style.py::style_plot`) and series colours from `plot_colors`; never hard-code `setBackground("w")`.
-- **Profiles** (`profiles` in `config.json`): `expert` (full UI) and `student` ("Praktikum", the shipped default; hides the encoder debug window and every entry to the calibration windows). `profiles.<p>.hidden_widgets` names Designer objects per root (`main_window`, panel names, tab ids); `profiles.<p>.closed_docks` names main-window docks that start closed but stay available (the student event log); typos are reported by `ui/profile.py::apply_profile` and the tests. Code never checks the profile name.
+- **Profiles** (`profiles` in `config.json`): `expert` (full UI) and `student` ("Praktikum", the shipped default; hides the encoder debug window, every entry to the calibration windows and the `spectral_ellipsometry` tab). `profiles.<p>.hidden_widgets` names Designer objects per root (`main_window`, panel names, tab ids); `profiles.<p>.closed_docks` names main-window docks that start closed but stay available (the student event log); typos are reported by `ui/profile.py::apply_profile` and the tests. Code never checks the profile name.
 - **Student guide** (`ui/guide.py`, toolbar action `actionGuide`): `core/guide.py` decides the step from a `GuideState` and the active experiment's `ExperimentPlan` (`guide.experiments.<tab_id>`: `setup` steps of detector/dark/zero, device `issues`, `needs_power` makes the detector step mandatory); `controllers/guide_controller.py` (`ctx.guide`) collects the state and tracks zero and skips **per experiment**, because the app is not restarted between experiments (the dark tare covers every gain stage and holds for the session). Steps: connect, group, experiment (tab bar click or _Weiter mit …_), the plan's setup steps, start, record, finish, save, done. Problems (`ISSUE_*`: reconnecting, link lost, unsaved points elsewhere, saturation, encoder fault, KDC101 missing, power calibration missing) are reported with the step. `StudentGuide` fills the `GuidePanel` form at the top of the right dock (step, hint, problems, `Danach: …`, foldable checklist + experiment overview behind _Ablauf_, `guide.overview_expanded`), frames the step's and problems' controls (`GuideFrameEffect`, active-group highlight colour, no layout change; frames follow one event-loop turn after the step change; a `QTabWidget` target stands for its tab bar) and on _Zeigen_ reveals the first one and opens the `GuideHint` note (`widgets/guide_hint.py`: opaque, beside the control's dock or side column towards the window centre, `guide.hint_width_px` wide, closes at the next click or Escape). Controls: `guide.targets.<step>`, `guide.tab_targets.<tab_id>`, `guide.issue_targets.<issue>` as `"<root>.<objectName>"` (roots of `profile_roots`; `tests/ui/test_guide.py` checks they exist). Texts in `ui.guide_panel`: `step_<step>[_<tab_id>]`, `hint_…`, `short_<step>`, `issue_<issue>[_<tab_id>]` (`{experiment}` = tab title); `test_every_combination_of_experiment_step_and_problem_has_its_own_text` requires the tab-specific record/finish/zero/required-step texts and an issue text for every issue a plan lists. On via `guide.enabled` (student override). A new experiment tab adds `guide.experiments.<tab_id>`, `guide.tab_targets.<tab_id>`, `step_/hint_record_<tab_id>`, `step_/hint_finish_<tab_id>` and `issue_<issue>_<tab_id>` per listed issue (`device_<module>` for a new required module).
 - **Screens:** the main window must fit 1920×1080 with both docks and 1366×768 with the right dock collapsed (`tests/ui/test_small_screens.py`).
 - `log_window.py` keeps its cross-thread logging bridge (`QObject`, `Signal`, `QTextCursor` imports).
@@ -53,14 +54,16 @@ The UI follows the cross-project skill **`pyside-designer-ui`** (`~/.claude/skil
 
 Pure Python — **no PySide6, no Qt, no hardware I/O, no serial imports**.
 
-- `models.py` — dataclasses: `AcquisitionSettings`, `DualEncoderReading`, `Frame`, `BrewsterPoint`, `MalusPoint`, `TabExport`.
-- `exceptions.py` — `GoniometerError`, `IncompatibleFirmwareError`, `ActuatorError` (`KDC101Error`, `KDC101TimeoutError`, `NDStageError`, `NDStageTimeoutError`), `JournalExportError`, `PM400Error`.
+- `models.py` — dataclasses: `AcquisitionSettings`, `DualEncoderReading`, `Frame`, `BrewsterPoint`, `MalusPoint`, `TabExport` (`sidecars`: extra CSVs written as `<stem>_<name>.csv`, e.g. raw spectra).
+- `exceptions.py` — `GoniometerError`, `IncompatibleFirmwareError`, `ActuatorError` (`KDC101Error`, `KDC101TimeoutError`, `NDStageError`, `NDStageTimeoutError`), `JournalExportError`, `PM400Error`, `SpectrometerError(key, **fmt)` (key → `messages.spectrometer.<key>`).
 - `utils.py` — `circular_mean_deg`, `linear_angle_grid`, `windowed_average_intensity`.
 - `auto_calibration_settings.py`, `power_calibration.py` — auto-calibration settings and power-calibration logic.
 - `guide.py` — student guide: step order per experiment (`ExperimentPlan`, `GuideState`, `current_step`), problems, checklist, experiment overview.
 - `dark_tare.py` — dark-current tare over every PD-TIA gain stage (`DarkTareSettings` from `pdtia.dark_tare`, `DarkTareRun`: switch, settle, average); `DataController` keeps one offset per gain and subtracts the active one.
 - `nd_filter.py`, `nd_linearity.py` — ND-wheel usable-range analysis and OD-vs-angle linearity / repeatability analysis over several scans.
 - `ellipsometry.py` — rotating-analyser ellipsometry physics: RAE harmonic fit → (Ψ, Δ), two-phase pseudo-(n, k) inversion, three-phase ambient/film/substrate model fit (numpy grid search, no scipy dependency).
+- `spectrometer.py` — `Spectrum`, `DarkSpectrum` (valid for its integration time/averages and `max_age_s`), `DarkPolicy` (light output that switches the LED off for automatic darks), `dark_problem`, auto-integration step (`next_integration_ms`, `is_converged`).
+- `spectro_ellipsometry.py` — `SpectralSample`/`SpectralScan`, per-pixel RAE fit → Ψ(λ)/Δ(λ), pseudo n/k, `fit_cauchy_film` (thickness + Cauchy A/B over several AOIs), n/k tables (`parse_nk_table`, `interpolate_nk`).
 
 ### `polarisation_ui/infrastructure/`
 
@@ -72,9 +75,12 @@ Device adapters, serial I/O, Qt threading helpers, config, logging. No business 
 - `devices/nd_stepper.py` — `NDStepperStage` client for the ND-filter wheel controller (angles in degrees, negative angles allowed — zero is only a reference; protocol documented in `src_nd_stepper/src/main.cpp`).
 - `devices/intensity_actuator.py` — `PolariserActuator` / `NDFilterActuator` used by the power-calibration sweeps; device failures derive from `ActuatorError`.
 - `devices/pm400.py` — PM400 power-meter adapter.
+- `devices/spectrometer_base.py` (`SpectrometerBase` protocol), `devices/avantes_spectrometer.py` (`AvantesSpectrometer`: lazy import of the optional `avantes_usb` driver from `../spectrum-ui/avantes-driver`, USB or Ethernet; driver errors → `SpectrometerError`).
+- `spectro_engine.py` — `SpectroEngine` (no Qt): acquire, dark with the light switched off, auto integration, brightest analyser angle, analyser scan with automatic dark refresh. `material_files.py` loads n/k files.
 - `mocks/mock_arduino.py` — PTY-based SCPI-speaking simulator for tests.
 - `mocks/mock_kdc101_polariser.py`, `mocks/mock_pm400.py`, `mocks/mock_nd_stage.py` — in-memory device mocks.
 - `mocks/mock_nd_stepper_firmware.py` — PTY-based simulator of the ND-stepper firmware, for `NDStepperStage` protocol tests.
+- `mocks/mock_spectrometer.py` — `MockSpectrometer`: RAE spectra of a Cauchy film on a substrate, coupled to the analyser angle (the mock KDC101 in `SimulatedBench`).
 - `mocks/mock_port_registry.py` — PTY port registry for mock discovery.
 - `serial_device.py` — low-level serial/text/PTY I/O with auto-reconnect helpers.
 - `qt_threads.py` — `QThread`-based workers (the only Qt usage in this layer).
@@ -88,11 +94,11 @@ PySide6 widgets and controllers. Thin event handlers — logic lives in controll
 
 - `windows/main_window.py` — `MainWindow(config, simulate, persist)`: toolbar, left dock `dockControls` (Arduino, sample/detector stage, KDC101, detector panels), right dock `dockMeasurement` (guide, readouts + gain, measurement, save panels), central experiment tabs, bottom `dockEventLog`; layout persisted per profile in `QSettings`. `windows/auxiliary_windows.py` opens the dialogs below.
 - `launcher.py` — `Launcher` builds the window for a profile and rebuilds it on a profile switch (reconnects devices). `profile.py` — `apply_profile`, `profile_roots`.
-- `context.py` — `AppContext` (config + all controllers), `create(config, simulate, persist)`; `simulate=True` runs on `infrastructure/simulation.py::SimulatedBench` (mocks), also via `main.py --simulate`.
-- `controllers/` — `connection_controller.py` (Arduino), `kdc_controller.py`, `pm400_controller.py`, `detector_controller.py` (PD-TIA gain + auto-switch, PD-TIA id synced with the Arduino's flash, calibration profile, dark tare over all gain stages), `measurement_controller.py` (start/stop/reset, file name, save), `session_controller.py` (session state, orphan journals), `status.py` (`StatusHub`), `guide_controller.py` (student-guide state → `step_changed`), `data_controller.py` (`DataController`, 10 Hz poll, Qt signals `frame_ready`, `angles_updated`, `intensity_updated`, `power_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, …). Controllers never touch widgets.
+- `context.py` — `AppContext` (config + all controllers), `create(config, simulate, persist)`; `simulate=True` runs on `infrastructure/simulation.py::SimulatedBench` (mocks, incl. the spectrometer), also via `main.py --simulate`.
+- `controllers/` — `connection_controller.py` (Arduino), `kdc_controller.py`, `pm400_controller.py`, `detector_controller.py` (PD-TIA gain + auto-switch, PD-TIA id synced with the Arduino's flash, calibration profile, dark tare over all gain stages), `measurement_controller.py` (start/stop/reset, file name, save), `session_controller.py` (session state, orphan journals), `status.py` (`StatusHub`), `guide_controller.py` (student-guide state → `step_changed`), `spectrometer_controller.py` (`ctx.spectrometer`: device list/connect, live view, settings, darks, auto integration, analyser scan in `qt_threads.py` workers; registers the `spectrometer` host module), `data_controller.py` (`DataController`, 10 Hz poll, Qt signals `frame_ready`, `angles_updated`, `intensity_updated`, `power_updated`, `error_occurred`, `retry_connecting`, `reconnect_succeeded`, `connection_lost`, …). Controllers never touch widgets.
 - `widgets/panels/` — one Designer form + thin `QGroupBox` class per dock panel (signals + setters, no device access).
 - `widgets/tab_host.py` — tab creation, module gating, `hidden_tabs`, required stream sources, event fan-out. `widgets/plot_tab_base.py`, `widgets/tab_registry.py`, `widgets/tab_title.py` (`TabTitle` descriptor → `ui.tabs.<tab_id>`).
-- `widgets/tabs/` — `brewster_tab.py`, `malus_tab.py`, `waveplate_tab.py` (requires `kdc101`), `ellipsometry_tab.py` (physics in `core/ellipsometry.py`), `power_drift_tab.py`.
+- `widgets/tabs/` — `brewster_tab.py`, `malus_tab.py`, `waveplate_tab.py` (requires `kdc101`), `ellipsometry_tab.py` (physics in `core/ellipsometry.py`), `power_drift_tab.py`, `spectral_ellipsometry_tab.py` (requires `spectrometer`, KDC101 for the scan; expert only).
 - `widgets/*_plot.py` — pyqtgraph plots (labels from `ui.plots`); `widgets/event_log_panel.py`, `elided_label.py`, `vscroll.py` (`lock_vertical_scroll`).
 - `windows/encoder_debug_window.py` (SCPI terminal, diagnostics), `power_calibration_window.py`, `auto_power_calibration_window.py`, `log_window.py`; `dialogs/acq_settings.py`; `common/` (status LED, status bar, dialogs, PM400 combo, busy check, session prompts).
 - `i18n.py` (`apply_strings`), `plot_style.py` (`style_plot`, `plot_colors`).
