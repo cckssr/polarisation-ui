@@ -7,9 +7,10 @@ the latest frame so the Save buttons can snapshot values on demand.
 Two save modes:
   - "Save current": snapshot the *current* live ADC reading.
   - "Save maximum": snapshot the *peak* intensity found in the detector
-    scan above and clear the detector curve afterwards.
+    scan above.
 
-Both modes reset the detector scan after saving so the next sweep starts clean.
+Both modes keep the detector scan until the sample has turned by more than 1°, so the next
+sweep starts clean without wiping the scan while the arm still stands on the old maximum.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ from polarisation_ui.core.formatting import (
     export_intensity,
     fmt_angle,
     fmt_intensity,
-    fmt_stat,
+    fmt_si,
 )
 from polarisation_ui.core.models import BrewsterPoint, Frame, TabExport
 from polarisation_ui.infrastructure.config import AppConfig
@@ -35,6 +36,10 @@ from polarisation_ui.ui.i18n import apply_strings
 from polarisation_ui.ui.widgets.plot_tab_base import ConnState, PlotTabBase
 from polarisation_ui.ui.widgets.tab_title import TabTitle
 from polarisation_ui.ui.widgets.vscroll import lock_vertical_scroll
+
+# After a point is saved the detector scan stays until the sample has turned by more than this,
+# because the detector arm still stands on the old maximum until then.
+_SAMPLE_MOVE_CLEARS_SCAN_DEG = 1.0
 
 
 class BrewsterTab(PlotTabBase):
@@ -53,10 +58,15 @@ class BrewsterTab(PlotTabBase):
         self._latest_frame: Frame | None = None
         self._peak_intensity: float = float("nan")
         self._peak_angle: float = float("nan")
-        self._scan_gain: int | None = None  # PD-TIA gain of the samples in the detector scan
-        # Tracks which detector fed the live scan plot, so its axis label is
-        # only touched on an actual change — see core.detector.
-        self._detector_source: str = "pdtia"
+        self._scan_gain: int | None = None  # PD-TIA gain of the samples in the raw-voltage scan
+        # Whether the live scan plots calibrated power (W) or, without a calibration, the raw
+        # PD-TIA voltage. Power is preferred: the voltage jumps whenever the gain changes.
+        self._scan_is_power: bool = False
+        # Frames of the running scan by detector angle, to recover the voltage and gain at
+        # the peak when the scan holds power.
+        self._scan_frames: dict[float, Frame] = {}
+        # Sample angle at the last save; the scan is cleared once the sample leaves it.
+        self._clear_scan_after_sample_moves_from: float | None = None
         self._polarisation: Literal["p", "s"] = "p"
         self._is_measuring: bool = False
 
@@ -94,30 +104,53 @@ class BrewsterTab(PlotTabBase):
     def on_frame(self, frame: Frame) -> None:
         """Cache the latest frame and update the live detector-scan plot.
 
-        When PM400 is the active detector its power reading — not the
-        (now meaningless) PD-TIA voltage — is what the peak-finding scan
-        must track; see core.detector.
+        The scan tracks the optical power whenever the frame carries one (PM400, or a PD-TIA
+        with a calibration profile); only an uncalibrated PD-TIA falls back to its raw voltage.
+        A frame without a reading (``power_W`` None, NaN voltage) is skipped and leaves the
+        scan as it is.
         """
         self._latest_frame = frame
-        if frame.detector != self._detector_source:
-            self._detector_source = frame.detector
-            self._ui.detectorPlot.set_power_mode(frame.detector == DETECTOR_PM400)
-        if frame.detector == DETECTOR_PM400:
-            value = frame.power_W if frame.power_W is not None else float("nan")
+        self._clear_scan_when_sample_moved(frame.sample_angle)
+        # Decided by the detector's capability, not by the single reading, so one missing
+        # reading does not flip the quantity and wipe the scan.
+        is_power = frame.detector == DETECTOR_PM400 or frame.conv_factor_W_per_V is not None
+        if is_power != self._scan_is_power:
+            # The two quantities cannot share one curve: start the scan afresh.
+            self._scan_is_power = is_power
+            self._clear_detector_plot()
+            self._ui.detectorPlot.set_power_mode(is_power)
+        if is_power:
+            if frame.power_W is None:
+                return
+            value = frame.power_W
         else:
+            if math.isnan(frame.intensity):
+                return
             value = frame.intensity
             self._restart_scan_on_gain_change(frame.pdtia_gain)
+        self._scan_frames[frame.detector_angle] = frame
+        if len(self._scan_frames) > 2 * self._ui.detectorPlot.MAX_POINTS:
+            self._scan_frames.pop(next(iter(self._scan_frames)))
         self._ui.detectorPlot.update_data(frame.detector_angle, value)
 
-    def _restart_scan_on_gain_change(self, gain: int) -> None:
-        """Start the detector scan afresh when the PD-TIA gain changes during it.
+    def _clear_scan_when_sample_moved(self, sample_angle: float) -> None:
+        """Clear the scan of the saved point once the sample has moved on by more than 1°."""
+        saved = self._clear_scan_after_sample_moves_from
+        if saved is None:
+            return
+        diff = abs(sample_angle - saved) % 360.0
+        if min(diff, 360.0 - diff) > _SAMPLE_MOVE_CLEARS_SCAN_DEG:
+            self._clear_detector_plot()
 
-        The peak compares raw voltages, and the saved maximum takes the latest frame's
-        gain and conversion factor: samples of another gain stage would distort both.
+    def _restart_scan_on_gain_change(self, gain: int) -> None:
+        """Start the raw-voltage scan afresh when the PD-TIA gain changes during it.
+
+        Voltages of different gain stages are not comparable, so the peak would be wrong.
+        (A power scan is unaffected: power does not depend on the gain stage.)
         """
         if self._scan_gain is not None and gain != self._scan_gain:
             if not self._ui.detectorPlot.is_empty():
-                self._ui.detectorPlot.clear()
+                self._clear_detector_plot()
                 self.status_message.emit(
                     "warning", self.config.message("tabs.brewster_gain_changed")
                 )
@@ -250,7 +283,7 @@ class BrewsterTab(PlotTabBase):
             conv_factor_W_per_V=frame.conv_factor_W_per_V,
             detector=frame.detector,
         )
-        self._clear_detector_plot()
+        self._clear_scan_after_sample_moves_from = frame.sample_angle
         self._refresh_table()
         self.points_changed.emit(len(self._ui.brewsterCurvePlot.get_points()))
 
@@ -262,36 +295,33 @@ class BrewsterTab(PlotTabBase):
             self.status_message.emit("warning", self.config.message("tabs.brewster_no_peak"))
             return
         frame = self._latest_frame
-        if frame.detector == DETECTOR_PM400:
-            # The scan already fed PM400 power (not PD-TIA voltage) into the
-            # peak buffer — see on_frame() — so the peak value *is* the power.
+        if self._scan_is_power:
+            # The scan holds power, so the peak value *is* the power; the voltage, gain and
+            # conversion factor are those of the frame recorded at the peak angle.
+            peak_frame = self._scan_frames.get(self._peak_angle, frame)
             peak_power_W: float | None = self._peak_intensity
-            intensity_V = frame.intensity
+            intensity_V = peak_frame.intensity
         else:
-            peak_power_W = (
-                max(
-                    0.0,
-                    frame.conv_factor_W_per_V * (self._peak_intensity - frame.power_offset_V),
-                )
-                if frame.conv_factor_W_per_V is not None
-                else None
-            )
+            peak_frame = frame
+            peak_power_W = None
             intensity_V = self._peak_intensity
         self._ui.brewsterCurvePlot.add_point(
             sample_angle=frame.sample_angle,
             detector_angle=self._peak_angle,
             intensity_V=intensity_V,
-            pdtia_gain=frame.pdtia_gain,
+            pdtia_gain=peak_frame.pdtia_gain,
             power_W=peak_power_W,
-            conv_factor_W_per_V=frame.conv_factor_W_per_V,
+            conv_factor_W_per_V=peak_frame.conv_factor_W_per_V,
             detector=frame.detector,
         )
-        self._clear_detector_plot()
+        self._clear_scan_after_sample_moves_from = frame.sample_angle
         self._refresh_table()
         self.points_changed.emit(len(self._ui.brewsterCurvePlot.get_points()))
 
     @Slot()
     def _clear_detector_plot(self) -> None:
+        self._clear_scan_after_sample_moves_from = None
+        self._scan_frames.clear()
         self._ui.detectorPlot.clear()
 
     @Slot()
@@ -325,10 +355,8 @@ class BrewsterTab(PlotTabBase):
             self._ui.valueMaxIntensity.setText("—")
             self._ui.valueMaxAngle.setText("—")
             return
-        if self._detector_source == DETECTOR_PM400:
-            intensity_text = self.config.text(
-                "brewster_tab.fmt_power_uw", value=fmt_stat(intensity * 1e6)
-            )
+        if self._scan_is_power:
+            intensity_text = fmt_si(intensity, "W")
         else:
             intensity_text = self.config.text(
                 "brewster_tab.fmt_voltage", value=fmt_intensity(intensity)
@@ -347,12 +375,12 @@ class BrewsterTab(PlotTabBase):
             # hardcoded outlier rather than silently changing visible precision.
             self._ui.tablePoints.setItem(row, 0, QTableWidgetItem(f"{pt.sample_angle:.3f}"))
             self._ui.tablePoints.setItem(row, 1, QTableWidgetItem(f"{pt.detector_angle:.3f}"))
-            self._ui.tablePoints.setItem(row, 2, QTableWidgetItem(export_intensity(pt.intensity_V)))
+            self._ui.tablePoints.setItem(row, 2, QTableWidgetItem(fmt_si(pt.intensity_V, "V")))
             self._ui.tablePoints.setItem(
                 row, 3, QTableWidgetItem(str(pt.pdtia_gain) if pt.pdtia_gain else "—")
             )
             if pt.power_W is not None:
-                self._ui.tablePoints.setItem(row, 4, QTableWidgetItem(f"{pt.power_W:.3e}"))
+                self._ui.tablePoints.setItem(row, 4, QTableWidgetItem(fmt_si(pt.power_W, "W")))
             else:
                 self._ui.tablePoints.setItem(row, 4, QTableWidgetItem("—"))
         self._on_table_selection_changed()

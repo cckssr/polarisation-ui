@@ -47,7 +47,13 @@ from polarisation_ui.core.ellipsometry import (
     rho_from_psi_delta,
 )
 from polarisation_ui.core.exceptions import KDC101Error
-from polarisation_ui.core.formatting import export_angle, export_intensity, fmt_angle, fmt_intensity
+from polarisation_ui.core.formatting import (
+    export_angle,
+    export_intensity,
+    fmt_angle,
+    fmt_intensity,
+    fmt_si,
+)
 from polarisation_ui.core.models import EllipsometryPoint, EllipsometrySeriesPoint, Frame, TabExport
 from polarisation_ui.core.utils import windowed_average_intensity
 from polarisation_ui.infrastructure.config import AppConfig
@@ -381,7 +387,7 @@ class EllipsometryTab(PlotTabBase):
                 self._fmt("voltage", fmt_intensity(frame.intensity))
             )
             if frame.power_W is not None:
-                self._ui.valueLivePower.setText(self._fmt("power_mw", f"{frame.power_W * 1e3:.3f}"))
+                self._ui.valueLivePower.setText(fmt_si(frame.power_W, "W"))
             else:
                 self._ui.valueLivePower.setText("—")
             self._ui.valueLiveDetector.setText(self._fmt("angle", fmt_angle(frame.detector_angle)))
@@ -557,10 +563,8 @@ class EllipsometryTab(PlotTabBase):
     def _update_result_labels(self, fit: RaeFit, aoi_deg: float) -> None:
         self._ui.valueAlpha.setText(f"{fit.alpha:.4f}" if math.isfinite(fit.alpha) else "—")
         self._ui.valueBeta.setText(f"{fit.beta:.4f}" if math.isfinite(fit.beta) else "—")
-        self._ui.valueI0.setText(
-            self._fmt("power_uw", f"{fit.i0 * 1e6:.3f}") if math.isfinite(fit.i0) else "—"
-        )
-        self._ui.valueResidual.setText(self._fmt("power_uw", f"{fit.residual_rms * 1e6:.3f}"))
+        self._ui.valueI0.setText(fmt_si(fit.i0, "W") if math.isfinite(fit.i0) else "—")
+        self._ui.valueResidual.setText(fmt_si(fit.residual_rms, "W"))
         mod_text = f"{fit.modulation:.4f}" if math.isfinite(fit.modulation) else "—"
         self._ui.valueModulation.setText(mod_text)
 
@@ -648,7 +652,7 @@ class EllipsometryTab(PlotTabBase):
             self._ui.tableSeries.setItem(row, 3, QTableWidgetItem(f"{p.n_pseudo:.4f}"))
             self._ui.tableSeries.setItem(row, 4, QTableWidgetItem(f"{p.k_pseudo:.4f}"))
             self._ui.tableSeries.setItem(row, 5, QTableWidgetItem(str(len(p.samples))))
-            self._ui.tableSeries.setItem(row, 6, QTableWidgetItem(f"{p.residual_rms * 1e6:.3f}"))
+            self._ui.tableSeries.setItem(row, 6, QTableWidgetItem(fmt_si(p.residual_rms, "W")))
             self._ui.tableSeries.setItem(row, 7, QTableWidgetItem(f"{p.modulation:.4f}"))
         self._on_table_selection_changed()
 

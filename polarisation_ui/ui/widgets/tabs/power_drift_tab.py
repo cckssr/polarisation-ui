@@ -20,7 +20,7 @@ import numpy as np
 from PySide6.QtCore import Signal, Slot
 from PySide6.QtWidgets import QWidget
 
-from polarisation_ui.core.formatting import export_angle, export_intensity
+from polarisation_ui.core.formatting import export_angle, export_intensity, fmt_si
 from polarisation_ui.core.models import DriftSample, Frame, TabExport
 from polarisation_ui.infrastructure.config import AppConfig
 from polarisation_ui.pyqt.ui_power_drift_tab import Ui_PowerDriftTab
@@ -288,9 +288,7 @@ class PowerDriftTab(PlotTabBase):
             if not math.isfinite(val):
                 label.setText(_DASH)
             elif power:
-                label.setText(
-                    self.config.text("power_drift_tab.stat_power", value=f"{val * 1e6:.4f}")
-                )
+                label.setText(fmt_si(val, "W", digits=5))
             else:
                 label.setText(self.config.text("power_drift_tab.stat_voltage", value=f"{val:.5f}"))
 

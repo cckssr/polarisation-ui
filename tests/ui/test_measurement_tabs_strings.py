@@ -64,7 +64,7 @@ def test_the_malus_tab_shows_the_configured_german_texts(qtbot, config: AppConfi
     assert ui.spinPolariser.suffix() == " °"
     assert "Analysatorwinkel" in ui.spinAnalyser.toolTip()
     headers = [ui.tablePoints.horizontalHeaderItem(i).text() for i in range(5)]
-    assert headers == ["θ_A (°)", "θ_P (°)", "I (mV)", "P (µW)", "Gain"]
+    assert headers == ["θ_A (°)", "θ_P (°)", "I", "P", "Gain"]
 
 
 def test_the_waveplate_tab_shows_the_configured_german_texts(qtbot, config: AppConfig) -> None:
@@ -75,7 +75,7 @@ def test_the_waveplate_tab_shows_the_configured_german_texts(qtbot, config: AppC
     assert ui.comboWaveplateType.itemText(0) == "λ/4 (QWP)"
     assert ui.comboWaveplateType.itemText(1) == "λ/2 (HWP)"
     headers = [ui.tablePoints.horizontalHeaderItem(i).text() for i in range(4)]
-    assert headers == ["θ (°)", "I (V)", "P (µW)", "Gain"]
+    assert headers == ["θ (°)", "I", "P", "Gain"]
 
 
 def test_the_power_drift_tab_shows_the_configured_german_texts(qtbot, config: AppConfig) -> None:
@@ -149,13 +149,11 @@ def test_the_waveplate_messages_come_from_messages(qtbot, config: AppConfig) -> 
 
 
 def test_the_live_value_formats_come_from_config(qtbot, config: AppConfig) -> None:
-    custom = config.with_overrides(
-        {"ui": {"malus_tab": {"live_intensity": "{value} Volt", "live_power": "{value} Milliwatt"}}}
-    )
+    custom = config.with_overrides({"ui": {"malus_tab": {"live_intensity": "{value} Volt"}}})
     tab = _build(qtbot, MalusTab, custom)
     tab.on_frame(_frame(1.5, power_W=0.002))
     assert tab._ui.valueLiveIntensity.text().endswith(" Volt")
-    assert tab._ui.valueLivePower.text() == "2.000 Milliwatt"
+    assert tab._ui.valueLivePower.text() == "2.000 mW"
 
 
 def test_the_power_drift_stat_and_delta_formats_come_from_config(qtbot, config: AppConfig) -> None:
@@ -183,7 +181,7 @@ def test_the_malus_plot_axes_use_the_configured_labels(qtbot) -> None:
     assert _axis(plot._plot_widget, "bottom") == ("Analysatorwinkel", "°")
     assert _axis(plot._plot_widget, "left") == ("Intensität", "V")
     plot.add_point(10.0, 0.0, 0.5, power_W=0.001)
-    assert _axis(plot._plot_widget, "left") == ("Leistung", "mW")
+    assert _axis(plot._plot_widget, "left") == ("Leistung", "W")
 
 
 def test_the_waveplate_tab_labels_its_x_axis_with_the_plate_angle(qtbot, config: AppConfig) -> None:

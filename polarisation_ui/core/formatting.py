@@ -9,6 +9,7 @@ Usage:
     from polarisation_ui.core.formatting import fmt_angle, fmt_voltage, fmt_intensity
 """
 
+import math
 from dataclasses import dataclass
 
 
@@ -88,6 +89,31 @@ def fmt_stat(value: float | None) -> str:
     if value is None:
         return _PLACEHOLDER
     return f"{value:.{_display.stats_dp}f}"
+
+
+_SI_PREFIXES = ((1e-12, "p"), (1e-9, "n"), (1e-6, "µ"), (1e-3, "m"), (1.0, ""), (1e3, "k"))
+
+
+def fmt_si(value: float | None, unit: str, digits: int = 4) -> str:
+    """Format *value* (in the base unit *unit*) with an SI prefix, e.g. ``2.5e-5 W`` → ``25.00 µW``.
+
+    *digits* is the number of significant digits. Returns '–' for None/NaN; infinities and
+    exact zero are shown without a prefix.
+    """
+    if value is None or math.isnan(value):
+        return _PLACEHOLDER
+    if value == 0 or math.isinf(value):
+        return f"{value:g} {unit}"
+    magnitude = abs(value)
+    scale, prefix = _SI_PREFIXES[0]
+    for candidate_scale, candidate_prefix in _SI_PREFIXES:
+        if magnitude >= candidate_scale * 0.9995:
+            scale, prefix = candidate_scale, candidate_prefix
+    scaled = value / scale
+    # The exponent *after* rounding to the significant digits, so 0.99996 does not show 5 digits.
+    rounded_exponent = int(f"{scaled:.{digits - 1}e}".split("e")[1])
+    decimals = max(0, digits - 1 - rounded_exponent)
+    return f"{scaled:.{decimals}f} {prefix}{unit}"
 
 
 def export_angle(value: float) -> str:

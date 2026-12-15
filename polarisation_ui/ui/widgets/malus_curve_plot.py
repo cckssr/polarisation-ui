@@ -148,7 +148,7 @@ class MalusCurvePlot(QWidget):
 
         use_power = all(p.power_W is not None for p in self._points)
         if use_power:
-            ys = [p.power_W * 1e3 for p in self._points]  # type: ignore[operator]
+            ys = [p.power_W for p in self._points]  # type: ignore[operator]
         else:
             ys = [p.intensity_V for p in self._points]
         if use_power != self._y_is_power:
