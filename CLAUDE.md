@@ -75,7 +75,7 @@ Device adapters, serial I/O, Qt threading helpers, config, logging. No business 
 - `devices/nd_stepper.py` — `NDStepperStage` client for the ND-filter wheel controller (angles in degrees, negative angles allowed — zero is only a reference; protocol documented in `src_nd_stepper/src/main.cpp`).
 - `devices/intensity_actuator.py` — `PolariserActuator` / `NDFilterActuator` used by the power-calibration sweeps; device failures derive from `ActuatorError`.
 - `devices/pm400.py` — PM400 power-meter adapter.
-- `devices/spectrometer_base.py` (`SpectrometerBase` protocol), `devices/avantes_spectrometer.py` (`AvantesSpectrometer`: lazy import of the optional `avantes_usb` driver from `../spectrum-ui/avantes-driver`, USB or Ethernet; driver errors → `SpectrometerError`).
+- `devices/spectrometer_base.py` (`SpectrometerBase` protocol), `devices/avantes_spectrometer.py` (`AvantesSpectrometer`: lazy import of the `avantes_usb` driver, bundled as the top-level package `avantes_usb/` (copy of `../spectrum-ui/avantes-driver/src/avantes_usb`, shipped in the wheel, `pyusb` is a core dependency), USB or Ethernet; driver errors → `SpectrometerError`).
 - `spectro_engine.py` — `SpectroEngine` (no Qt): acquire, dark with the light switched off, auto integration, brightest analyser angle, analyser scan with automatic dark refresh. `material_files.py` loads n/k files.
 - `mocks/mock_arduino.py` — PTY-based SCPI-speaking simulator for tests.
 - `mocks/mock_kdc101_polariser.py`, `mocks/mock_pm400.py`, `mocks/mock_nd_stage.py` — in-memory device mocks.

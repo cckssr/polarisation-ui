@@ -121,13 +121,9 @@ pip install -e ".[dev]"
 
 The `dev` extras install `ruff`, `pytest`, `pytest-qt`, and `build`. The mock Arduino simulator is included in editable installs and is used automatically by the test suite.
 
-The spectroscopic ellipsometry tab needs the Avantes driver (`avantes_usb`, extra `spectrometer`). It is not on PyPI; install it from a checkout of the sibling `spectrum-ui` project:
+The Avantes driver (`avantes_usb`, from the sibling `spectrum-ui` project, MIT) is bundled in this repository and installed with the app, together with its `pyusb` dependency. On Windows `pyusb` also needs a libusb 1.0 DLL: put `libusb-1.0.dll` on the `PATH` or set `AVANTES_LIBUSB` to its path. To update the bundled copy, replace `avantes_usb/` with `../spectrum-ui/avantes-driver/src/avantes_usb/`.
 
-```bash
-pip install -e ../spectrum-ui/avantes-driver
-```
-
-Without it the app runs as before and the tab reports the missing driver when you connect; `--simulate` uses a simulated spectrometer and does not need the driver.
+`--simulate` uses a simulated spectrometer and needs neither the device nor libusb.
 
 ---
 

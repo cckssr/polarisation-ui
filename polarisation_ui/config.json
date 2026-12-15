@@ -1695,7 +1695,7 @@
       "saved_at": "Gespeichert unter:\n{path}"
     },
     "spectrometer": {
-      "driver_missing": "Spektrometer-Treiber fehlt (Paket avantes-as7010-usb aus spectrum-ui installieren): {error}",
+      "driver_missing": "Spektrometer-Treiber nicht ladbar (avantes_usb oder pyusb fehlt, Installation prüfen): {error}",
       "usb_unavailable": "USB-Zugriff nicht möglich (libusb installiert?): {error}",
       "open_failed": "Spektrometer konnte nicht geöffnet werden: {error}",
       "acquisition_failed": "Spektrometer-Aufnahme fehlgeschlagen: {error}",
