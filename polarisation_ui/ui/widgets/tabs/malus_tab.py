@@ -27,7 +27,7 @@ from polarisation_ui.core.formatting import (
     export_angle,
     export_intensity,
     fmt_intensity,
-    fmt_stat,
+    fmt_si,
 )
 from polarisation_ui.core.models import Frame, MalusPoint, TabExport
 from polarisation_ui.core.utils import windowed_average_intensity
@@ -307,11 +307,7 @@ class MalusTab(PlotTabBase):
             self.config.text("malus_tab.live_intensity", value=fmt_intensity(frame.intensity))
         )
         if frame.power_W is not None:
-            # NOTE: power (mW) has no formatting bucket (no fmt_power/export_power
-            # helper) and 3 dp doesn't match fmt_stat's 2 dp — left hardcoded.
-            self._ui.valueLivePower.setText(
-                self.config.text("malus_tab.live_power", value=f"{frame.power_W * 1e3:.3f}")
-            )
+            self._ui.valueLivePower.setText(fmt_si(frame.power_W, "W"))
         else:
             self._ui.valueLivePower.setText(_DASH)
 
@@ -324,11 +320,11 @@ class MalusTab(PlotTabBase):
             # hardcoded outlier rather than silently changing visible precision.
             self._ui.tablePoints.setItem(row, 0, QTableWidgetItem(f"{pt.analyser_angle:.3f}"))
             self._ui.tablePoints.setItem(row, 1, QTableWidgetItem(f"{pt.polariser_angle:.3f}"))
-            self._ui.tablePoints.setItem(row, 2, QTableWidgetItem(export_intensity(pt.intensity_V)))
-            # Columns are "P (µW)" then "Gain" (see ui.malus_tab.header_*) — keep the two
+            self._ui.tablePoints.setItem(row, 2, QTableWidgetItem(fmt_si(pt.intensity_V, "V")))
+            # Columns are "P" then "Gain" (see ui.malus_tab.header_*) — keep the two
             # in that order here too.
             if pt.power_W is not None:
-                self._ui.tablePoints.setItem(row, 3, QTableWidgetItem(fmt_stat(pt.power_W * 1e6)))
+                self._ui.tablePoints.setItem(row, 3, QTableWidgetItem(fmt_si(pt.power_W, "W")))
             else:
                 self._ui.tablePoints.setItem(row, 3, QTableWidgetItem(_DASH))
             self._ui.tablePoints.setItem(

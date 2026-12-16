@@ -83,7 +83,7 @@ def test_the_brewster_table_headers_match_the_columns_the_table_fills(
 ) -> None:
     table = brewster._ui.tablePoints
     headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
-    assert headers == ["θ_S (°)", "θ_D (°)", "I (V)", "Gain", "P (W)"]
+    assert headers == ["θ_S (°)", "θ_D (°)", "I", "Gain", "P"]
     brewster.on_frame(
         Frame(
             ts_ms=1,
@@ -97,7 +97,7 @@ def test_the_brewster_table_headers_match_the_columns_the_table_fills(
     brewster.on_measurement_started()
     brewster._save_point_current()
     assert table.item(0, 3).text() == "3"
-    assert table.item(0, 4).text() == f"{2e-6:.3e}"
+    assert table.item(0, 4).text() == "2.000 µW"
 
 
 def test_the_ellipsometry_tab_shows_the_configured_german_texts(
@@ -115,7 +115,7 @@ def test_the_ellipsometry_tab_shows_the_configured_german_texts(
         ui.tableSeries.horizontalHeaderItem(i).text() for i in range(ui.tableSeries.columnCount())
     ]
     assert headers[:3] == ["θ (°)", "Ψ (°)", "Δ (°)"]
-    assert headers[-2:] == ["RMS (µW)", "m"]
+    assert headers[-2:] == ["RMS", "m"]
 
 
 def test_the_tab_titles_come_from_the_configuration(config: AppConfig) -> None:

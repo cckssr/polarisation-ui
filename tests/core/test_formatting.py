@@ -17,6 +17,7 @@ from polarisation_ui.core.formatting import (
     export_voltage,
     fmt_angle,
     fmt_intensity,
+    fmt_si,
     fmt_stat,
     fmt_voltage,
     get_display_format,
@@ -173,3 +174,26 @@ class TestInitFromConfig:
     def test_override_affects_export_functions(self):
         init_from_config({"export_format": {"angle_dp": 1}})
         assert export_angle(12.34) == "12.3"
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "expected"),
+    [
+        (2.5e-5, "W", "25.00 µW"),
+        (1e-3, "W", "1.000 mW"),
+        (0.5, "V", "500.0 mV"),
+        (1.2345, "V", "1.234 V"),
+        (3e-9, "W", "3.000 nW"),
+        (-2e-6, "W", "-2.000 µW"),
+        (0.9999999, "W", "1.000 W"),
+        (9.9996e-4, "W", "1.000 mW"),
+        (0.0, "W", "0 W"),
+    ],
+)
+def test_fmt_si_picks_the_si_prefix(value: float, unit: str, expected: str) -> None:
+    assert fmt_si(value, unit) == expected
+
+
+def test_fmt_si_shows_a_placeholder_without_a_value() -> None:
+    assert fmt_si(None, "W") == "–"
+    assert fmt_si(float("nan"), "V") == "–"

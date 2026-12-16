@@ -154,3 +154,57 @@ def test_an_unchanged_gain_keeps_the_scan(tab):
     tab.on_frame(_gain_frame(50.0, 2.4, gain=3))
     tab.on_frame(_gain_frame(52.0, 2.2, gain=3))
     assert tab._peak_intensity == pytest.approx(2.4)
+
+
+def _power_frame(
+    detector_angle: float,
+    power_W: float | None,
+    *,
+    sample_angle: float = 30.0,
+    gain: int = 1,
+    intensity: float = 0.5,
+) -> Frame:
+    return Frame(
+        ts_ms=1000,
+        sample_angle=sample_angle,
+        detector_angle=detector_angle,
+        intensity=intensity,
+        pdtia_gain=gain,
+        power_W=power_W,
+        conv_factor_W_per_V=1e-5,
+    )
+
+
+def test_a_calibrated_scan_tracks_power_and_survives_a_gain_switch(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_power_frame(50.0, 4e-6, gain=3, intensity=0.4))
+    tab.on_frame(_power_frame(52.0, 2e-6, gain=2, intensity=0.2))  # gain changed, power did not
+    assert tab._peak_intensity == pytest.approx(4e-6)
+    assert tab._ui.valueMaxIntensity.text() == "4.000 µW"
+    tab._save_point_max()
+    point = tab.get_saved_points()[-1]
+    assert point.power_W == pytest.approx(4e-6)
+    assert point.intensity_V == pytest.approx(0.4)  # voltage and gain of the peak frame
+    assert point.pdtia_gain == 3
+
+
+def test_a_frame_without_a_reading_keeps_the_scan(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_power_frame(50.0, 4e-6))
+    tab.on_frame(_power_frame(51.0, None))  # e.g. a stalled power reading
+    tab.on_frame(_power_frame(52.0, None, intensity=float("nan")))
+    assert tab._peak_intensity == pytest.approx(4e-6)
+
+
+def test_the_scan_stays_until_the_sample_moved_more_than_a_degree(tab):
+    tab.on_measurement_started()
+    tab.on_frame(_power_frame(50.0, 4e-6, sample_angle=30.0))
+    tab._save_point_max()
+    assert not tab._ui.detectorPlot.is_empty()
+
+    tab.on_frame(_power_frame(50.0, 4e-6, sample_angle=30.8))  # still within 1°
+    assert tab._peak_intensity == pytest.approx(4e-6)
+    assert len(tab._ui.detectorPlot._angles) == 1
+
+    tab.on_frame(_power_frame(50.0, 1e-6, sample_angle=31.3))  # moved on: new scan
+    assert tab._peak_intensity == pytest.approx(1e-6)

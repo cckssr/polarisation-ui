@@ -31,7 +31,7 @@ class EllipsometryFitPlot(QWidget):
     """Scatter of the current analyser sweep + fitted harmonic overlay + residual strip.
 
     X axis: analyser azimuth (degrees, offset-corrected relative to the plane
-    of incidence). Y axis: detector power (mW).
+    of incidence). Y axis: detector power (W, auto-prefixed by pyqtgraph).
 
     All saved points are shown as filled circles.  The most recently saved
     point is additionally outlined with a marker-coloured ring.  The fitted harmonic is
@@ -194,10 +194,10 @@ class EllipsometryFitPlot(QWidget):
             return
 
         xs = [p.azimuth_deg for p in self._points]
-        ys_mw = [p.power_W * 1e3 if p.power_W is not None else float("nan") for p in self._points]
-        self._scatter.setData(xs, ys_mw)
+        ys_w = [p.power_W if p.power_W is not None else float("nan") for p in self._points]
+        self._scatter.setData(xs, ys_w)
         self._scatter.setVisible(True)
-        self._last_marker.setData([xs[-1]], [ys_mw[-1]])
+        self._last_marker.setData([xs[-1]], [ys_w[-1]])
         self._last_marker.setVisible(True)
 
         if self._fit is None or not self._fit.valid:
@@ -208,12 +208,12 @@ class EllipsometryFitPlot(QWidget):
         fit = self._fit
         az_fit = np.linspace(min(xs) - 2.0, max(xs) + 2.0, 200)
         az_fit_rad = np.radians(az_fit)
-        i_fit_mw = fit.i0 * self._harmonic(az_fit_rad, fit.alpha, fit.beta) * 1e3
-        self._fit_curve.setData(az_fit.tolist(), i_fit_mw.tolist())
+        i_fit_w = fit.i0 * self._harmonic(az_fit_rad, fit.alpha, fit.beta)
+        self._fit_curve.setData(az_fit.tolist(), i_fit_w.tolist())
 
         xs_rad = np.radians(xs)
-        model_at_points_mw = fit.i0 * self._harmonic(xs_rad, fit.alpha, fit.beta) * 1e3
-        residuals = np.array(ys_mw) - model_at_points_mw
+        model_at_points_w = fit.i0 * self._harmonic(xs_rad, fit.alpha, fit.beta)
+        residuals = np.array(ys_w) - model_at_points_w
         self._residual_scatter.setData(xs, residuals.tolist())
 
     @staticmethod

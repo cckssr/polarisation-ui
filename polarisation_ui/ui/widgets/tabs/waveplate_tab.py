@@ -31,7 +31,7 @@ from polarisation_ui.core.formatting import (
     export_intensity,
     fmt_angle,
     fmt_intensity,
-    fmt_stat,
+    fmt_si,
 )
 from polarisation_ui.core.models import Frame, MalusPoint, TabExport
 from polarisation_ui.core.utils import windowed_average_intensity
@@ -391,9 +391,9 @@ class WaveplateTab(PlotTabBase):
             # DisplayFormat.angle_dp (2) nor ExportFormat.angle_dp (4) — left as a
             # hardcoded outlier rather than silently changing visible precision.
             self._ui.tablePoints.setItem(row, 0, QTableWidgetItem(f"{pt.analyser_angle:.3f}"))
-            self._ui.tablePoints.setItem(row, 1, QTableWidgetItem(export_intensity(pt.intensity_V)))
+            self._ui.tablePoints.setItem(row, 1, QTableWidgetItem(fmt_si(pt.intensity_V, "V")))
             if pt.power_W is not None:
-                self._ui.tablePoints.setItem(row, 2, QTableWidgetItem(fmt_stat(pt.power_W * 1e6)))
+                self._ui.tablePoints.setItem(row, 2, QTableWidgetItem(fmt_si(pt.power_W, "W")))
             else:
                 self._ui.tablePoints.setItem(row, 2, QTableWidgetItem(_DASH))
             self._ui.tablePoints.setItem(
