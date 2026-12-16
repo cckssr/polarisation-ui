@@ -1,5 +1,5 @@
 {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "Zentrale Konfigurationsdatei für die Polarisation-Anwendung. Stellt Konstanten und Standardwerte für die gesamte Anwendung bereit.",
   "application": {
     "name": "Polarisation UI",
@@ -12,10 +12,20 @@
   },
   "connection": {
     "max_retry_attempts": 10,
-    "backoff_delays_ms": [1000, 2000, 4000, 8000, 15000]
+    "backoff_delays_ms": [
+      1000,
+      2000,
+      4000,
+      8000,
+      15000
+    ]
   },
   "pdtia": {
-    "device_ids": ["E20057", "E83569", "E73520"],
+    "device_ids": [
+      "E20057",
+      "E83569",
+      "E73520"
+    ],
     "gain_auto_switch_power_W": {
       "1": {
         "min": 0.00008,
@@ -30,7 +40,7 @@
         "max": 0.00005
       },
       "4": {
-        "min": 9e-7,
+        "min": 9E-7,
         "max": 0.00003
       }
     },
@@ -77,7 +87,15 @@
     "tk_designation": "TK41",
     "base_folder": "Polarisation",
     "default_filename_hint": "messung",
-    "weekday_names": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+    "weekday_names": [
+      "Mo",
+      "Di",
+      "Mi",
+      "Do",
+      "Fr",
+      "Sa",
+      "So"
+    ]
   },
   "guide": {
     "enabled": false,
@@ -85,24 +103,49 @@
     "hint_width_px": 340,
     "overview_expanded": false,
     "targets": {
-      "connect": ["arduino_panel.comboPort", "arduino_panel.buttonConnect"],
-      "group": ["save_panel.comboGroup"],
-      "experiment": ["main_window.tabWidget"],
-      "detector": ["detector_panel.comboPdtiaId"],
-      "dark": ["detector_panel.buttonDarkTare"],
+      "connect": [
+        "arduino_panel.comboPort",
+        "arduino_panel.buttonConnect"
+      ],
+      "group": [
+        "save_panel.comboGroup"
+      ],
+      "experiment": [
+        "main_window.tabWidget"
+      ],
+      "detector": [
+        "detector_panel.comboPdtiaId"
+      ],
+      "dark": [
+        "detector_panel.buttonDarkTare"
+      ],
       "zero": [
         "sample_stage_panel.buttonZero",
         "detector_stage_panel.buttonZero"
       ],
-      "start": ["measurement_panel.buttonStart"],
+      "start": [
+        "measurement_panel.buttonStart"
+      ],
       "record": [],
-      "finish": ["measurement_panel.buttonStop"],
-      "save": ["save_panel.buttonSave"],
-      "done": ["main_window.tabWidget"]
+      "finish": [
+        "measurement_panel.buttonStop"
+      ],
+      "save": [
+        "save_panel.buttonSave"
+      ],
+      "done": [
+        "main_window.tabWidget"
+      ]
     },
     "tab_targets": {
-      "malus": ["malus.buttonAdd", "malus.buttonStartSweep"],
-      "brewster": ["brewster.groupPolarisation", "brewster.buttonSaveMax"],
+      "malus": [
+        "malus.buttonAdd",
+        "malus.buttonStartSweep"
+      ],
+      "brewster": [
+        "brewster.groupPolarisation",
+        "brewster.buttonSaveMax"
+      ],
       "waveplate": [
         "waveplate.checkWaveplatePlaced",
         "waveplate.buttonStartSweep"
@@ -112,7 +155,9 @@
         "ellipsometry.buttonStartSweep",
         "ellipsometry.buttonAcceptPoint"
       ],
-      "power_drift": ["measurement_panel.buttonStop"]
+      "power_drift": [
+        "measurement_panel.buttonStop"
+      ]
     },
     "issue_targets": {
       "saturated": [
@@ -126,25 +171,58 @@
     },
     "experiments": {
       "malus": {
-        "setup": ["detector", "dark"],
-        "issues": ["saturated", "kdc_missing"]
+        "setup": [
+          "detector",
+          "dark"
+        ],
+        "issues": [
+          "saturated",
+          "kdc_missing"
+        ]
       },
       "brewster": {
-        "setup": ["detector", "dark", "zero"],
-        "issues": ["saturated", "encoder_fault"]
+        "setup": [
+          "detector",
+          "dark",
+          "zero"
+        ],
+        "issues": [
+          "saturated",
+          "encoder_fault"
+        ]
       },
       "waveplate": {
-        "setup": ["detector", "dark"],
-        "issues": ["saturated", "kdc_missing"]
+        "setup": [
+          "detector",
+          "dark"
+        ],
+        "issues": [
+          "saturated",
+          "kdc_missing"
+        ]
       },
       "ellipsometry": {
-        "setup": ["detector", "dark"],
+        "setup": [
+          "detector",
+          "dark"
+        ],
         "needs_power": true,
-        "issues": ["power_missing", "saturated", "encoder_fault", "kdc_missing"]
+        "issues": [
+          "power_missing",
+          "saturated",
+          "encoder_fault",
+          "kdc_missing"
+        ]
       },
       "power_drift": {
-        "setup": ["detector", "dark"],
-        "issues": ["saturated", "encoder_fault"]
+        "setup": [
+          "detector",
+          "dark"
+        ],
+        "issues": [
+          "saturated",
+          "encoder_fault"
+        ]
       }
     }
   },
@@ -680,7 +758,11 @@
       "tab_title_ads": "ADS1220",
       "tab_title_raw_stream": "Raw Stream",
       "tab_title_self_test": "Selbsttest",
-      "combo_encoder_items": ["A – Sample", "B – Detektor", "Beide"]
+      "combo_encoder_items": [
+        "A – Sample",
+        "B – Detektor",
+        "Beide"
+      ]
     },
     "event_log_panel": {},
     "guide_hint": {},
@@ -1504,8 +1586,12 @@
     },
     "student": {
       "name": "Praktikum",
-      "closed_docks": ["dockEventLog"],
-      "hidden_tabs": ["power_drift"],
+      "closed_docks": [
+        "dockEventLog"
+      ],
+      "hidden_tabs": [
+        "power_drift"
+      ],
       "hidden_widgets": {
         "main_window": [
           "actionEncoderDebug",
@@ -1518,8 +1604,14 @@
           "checkPdtiaAverage",
           "spinPdtiaAverages"
         ],
-        "sample_stage_panel": ["checkAverage", "spinAverages"],
-        "detector_stage_panel": ["checkAverage", "spinAverages"]
+        "sample_stage_panel": [
+          "checkAverage",
+          "spinAverages"
+        ],
+        "detector_stage_panel": [
+          "checkAverage",
+          "spinAverages"
+        ]
       },
       "overrides": {
         "ui": {
